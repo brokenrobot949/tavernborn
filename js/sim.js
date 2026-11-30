@@ -15,6 +15,7 @@ import { afterTask } from './road.js';
 import { checkDeeds } from './deeds.js';
 import { restWaiting, useRest, mentorWord } from './tavern.js';
 import { noteBounty } from './board.js';
+import { afterWork } from './explore.js';
 
 export function advance(state, seconds) {
   const events = [];
@@ -35,6 +36,7 @@ export function advance(state, seconds) {
       const from = events.length;
       resolveTask(state, hero, task, events);
       noteBounty(state, hero, events, from); // the bounty taken from the notice board, if any
+      afterWork(state, hero, task, events, from); // exploring the region and renown there
       afterTask(state, hero, task, events); // choices on the road, and boons running out
       mentorWord(state, hero, events); // once a day of the hero's own, word from a mentor in the Hall
       checkDeeds(hero, events);
@@ -53,6 +55,7 @@ export function summarize(events) {
     quests: [], oddJobs: 0, feats: [], clears: [], chapters: [], opened: [], arrived: [], runsLost: 0, confidence: [], moves: 0,
     found: 0, upgrades: [], soldFor: 0, trophies: [], paragon: [], riftFloors: 0, choicesAlone: 0, deeds: [],
     rares: [], sites: [], bounties: 0, mastery: 0, errands: [],
+    places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0,
   };
   for (const e of events) {
     if (e.xp) s.xp += e.xp;
@@ -67,7 +70,11 @@ export function summarize(events) {
     else if (e.type === 'knockout') { s.knockouts += 1; if (e.source === 'rift') s.riftFloors -= 1; s.knockedOutBy.push(e.monster ?? e.source); if (e.lost === 'run') s.runsLost += 1; }
     else if (e.type === 'potion') { s.potions += 1; s.gold -= e.cost; }
     else if (e.type === 'bestiary') s.newMonsters.push(e.monster);
-    else if (e.type === 'questdone') { if (e.story) s.quests.push(e.quest); else if (e.errand) s.errands.push(e.quest); else s.oddJobs += 1; }
+    else if (e.type === 'questdone') { if (e.story) s.quests.push(e.quest); else if (e.errand) s.errands.push(e.quest); else if (e.place) s.placeJobs.push(e.quest); else s.oddJobs += 1; }
+    else if (e.type === 'place') s.places.push(e.place);
+    else if (e.type === 'renown') s.renown.push({ region: e.region, rank: e.rank });
+    else if (e.type === 'mapped') s.mapped.push(e.region);
+    else if (e.type === 'streak') { if (e.tier) s.streakTop = Math.max(s.streakTop, e.tier); if (e.ended) s.streakEnded = Math.max(s.streakEnded, e.ended); }
     else if (e.type === 'feat') s.feats.push(e.region);
     else if (e.type === 'cleared') s.clears.push(e.region);
     else if (e.type === 'chapter') s.chapters.push(e.chapter);

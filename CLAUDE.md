@@ -38,6 +38,9 @@ Rob is the game designer and does not write code.
 - `js/road.js` choices on the road (`afterTask`, `answerChoice`), the travelling merchant (`merchantOn`, `buyWare`),
   and festivals (`festivalOn`, `joinFestival`); `js/boons.js` timed boons; `js/deeds.js` deeds and titles
   (`checkDeeds`, `wearTitle`). Text in `data/road.js`, `data/market.js`, `data/deeds.js`
+- `js/streak.js` the streak (`noteRoll`, called from `rollCheck`; `streakMods`, `streakFinds`, `streakRare`); `js/explore.js`
+  exploring and renown (`afterWork`, called by `advance` after every task; `regionMods`, `rareBoost`, `elusiveBoost`,
+  `merchantShare`, `nextPlaceJob`, `regularBeat`). Text in `data/places.js`. `js/ui/closeup.js` draws a region close up
 - `js/world.js` the world's clock and calendar: the time of day, the weather, and the day's happenings, read from
   `state.lastSavedAt` (which `advance` moves on). `js/board.js` the notice board's bounties (`postingsOn`,
   `takeBounty`, `noteBounty`). `tasks.js` also holds `orderDelve` (the dungeon or one of a region's two lesser delves).
@@ -109,8 +112,8 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the Quests tab tidied (map first, a three-part region card, the log and board in a sheet, the barkeep's word,
-  below); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
+  work is exploring, renown, and the streak (below); before that, the Quests tab tidied (map first, a three-part region
+  card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
   delves, the notice board, happenings).
   Phases 1 to 6 are also still in his phone test. Phase 0 is approved.
@@ -541,6 +544,63 @@ table, vision lines, and the handoff's Phase 2 target were updated to match.
   the old curve.
 - Not retuned: monster mastery counts, the "1,000 natural 1s" deed, and Paragon XP (50,000 per rank); all still
   reachable, mostly after level 20.
+
+## Exploring, renown, and the streak (waiting on Rob's phone test)
+Rob picked these from ideas for making long stays in a region less samey, and approved a clickable mock-up; he changed the
+streak to count rolls (a natural 1 ends it, a natural 20 is special) and said a small speed-up to level 20 is fine. None
+of it is in the design doc. Saves stay version 8 (`worldFields` in `js/state.js`; an older hero starts with no streak,
+nothing explored, and no renown).
+- The streak (`js/streak.js`, numbers `STREAK` in `js/rules.js`): one counter per hero, `hero.streak` { n, best, charm }.
+  Every d20 roll that stands adds 1, in any order (`noteRoll` at the end of `rollCheck`). A natural 1 (outcome 'fumble',
+  so a rerolled or overruled 1 does not count) ends it; a critical (a 20, or a 19 for crit builds) gives a lucky charm
+  that takes the next natural 1 instead; one charm at a time. A knockout ends it (`streakKnocked`). Tiers at 10, 25, 50,
+  100: Warmed up +5% gold; On a roll +10% gold, gear finds x1.25; Hot streak +15% gold, finds x1.5, +5% XP; Unstoppable
+  +20% gold, finds x2, +10% XP, rare monsters x2. Gold and XP go through `withBoons` in `js/tasks.js`, finds multiply the
+  drop chance at the three `dropChance` calls, rare monsters in `roamTask`. Chronicle lines (kind `streak`) only for
+  reaching the top two tiers, the charm saving a streak of 25 or more, and one of 25 or more ending. Rolling a million
+  dice: an average streak lasts about 38 rolls (about an hour of roaming), two in three reach Warmed up, one in ten
+  Unstoppable, and a hero spends about a fifth of their rolls at each tier.
+- Exploring (`js/explore.js`, `EXPLORE` in `js/rules.js`): a roam explores 1 point of the region, a quest step half;
+  dungeon rooms and the Rifts none. `EXPLORE.points` is each region's size, set from the simulator (12 heroes, measured
+  as each left a region) so that a hero leaving at the usual time has explored about 85 to 90% (7 of 8 places); the
+  early regions are mostly story quests, so they hold few points (Vale 25, Mumblewood 75, then 1,750 up to 15,000).
+  Eight places a region (`PLACES` in `data/places.js`, 64 in all, one of each kind), found in order as the share
+  explored passes `EXPLORE.at`: a job and a den (put first on the region's quest board after any errand, `hero.placeJobs`;
+  they pay a chest's piece, or a boss's for a den, and a gold unit, and count apart from odd jobs), a blessing (a 4-hour
+  boon), a cache (two gold units), a rumour (the elusive beast twice as often there), a lookout (6% more explored at
+  once), a place to rest (rests and potions heal 20% more there), a shortcut (every delve there a room fewer). Each find
+  writes a Chronicle line (kind `place`) and adds renown. A line when a region is mapped end to end.
+- Renown (`RENOWN` in `js/rules.js`): earned in the region where it is done: a roam 1, a quest step 2, a room 3, a
+  quest finished 15, a place found 25, a dungeon or delve cleared 40. `RENOWN.top` is each region's rank 5, set from
+  the simulator so a hero leaving at the usual time is at rank 3; ranks at 1/15, 3/15, 6/15, 10/15, and all of it. Rank
+  names in `RENOWN_RANKS`. Rank 1: the travelling merchant a tenth cheaper while there (`warePrice`). 2: rare monsters
+  half again as often there. 3: a second regular (`SECOND_REGULARS`, eight more with four jobs each), who follows the
+  first (`regularBeat`: `questProgress.reg` counts on through both). 4: an emblem for the tavern sign
+  (`state.tavern.emblems`, kept by the tavern; eight new icons in `js/ui/icons.js`, `renown` on the emblem in `SIGN`,
+  `signOpen`). 5: a deed with the rank's name as a title, and a tenth more gold there for good. Chronicle kind `renown`
+  (a highlight).
+- Ten new deeds (41 in all): the top renown rank in each region, every place found (the Cartographer), and a streak of
+  100 (the Unstoppable). Lifetime tiles for places found and the longest streak.
+- Screens. Quests tab: tapping an open region opens its close-up (`js/ui/closeup.js`, drawn in code per region: ground
+  colours, scattered marks, the road, the dungeon and both delves, fog in 30 patches lifting from the road's way in, the
+  found places nudged clear of each other, the hero at the edge of the explored part), with "The road" back and the
+  share explored; a tapped place or landmark shows a card under the map. The road map shows each region's share
+  explored. Under the orders, the streak meter (tier, count, best, ticks, what the tier gives, the charm). The region
+  card: Explored and Places found in the progress lines, a renown box with "What renown brings" folded; Places lists the
+  eight places as a grid; the Quest board shows found jobs with Take it. The quest log lists found jobs (leaving out
+  ones in regions the hero is more than 3 levels past) and the second regular; the barkeep suggests a found job here.
+  Hero tab: a streak chip. Away card: places found, regions mapped, found jobs done, renown ranks, the streak.
+- `node tools/check-sim.mjs` (347 checks) adds 25 (the streak roll by roll and through `advance`, the region sizes, every
+  region's places, exploring the Vale, the found jobs, the region's numbers, renown and its rewards, the save string and
+  mending bad values); the regular check now expects the Vale's second regular after the first. `tools/check-text.mjs`
+  reads `data/places.js`.
+- Measured (`node tools/simulate.mjs 250`, before the Vale's and the Mumblewood's top renown went from 330 and 650 to
+  600 and 900): median level 20 at 19.7 days (10th to 90th: 17.9 to 22.0; was 20.5), inside the 19 to 23 day band; all
+  clear the Hoard. Levels 5 to 11 come 7 to 11% early, 12 to 20 4 to 6% early (level 3 +15% as before). By class: Fighter
+  20.0, Wizard 18.3, Rogue 20.0, Cleric 19.4, Barbarian 20.1, Ranger 19.9 days. Gear a little richer (average rarity
+  1.62 at level 10, 2.76 at 15, 3.49 at 20; at the end 57% Legendary). Rob accepted a small speed-up.
+- Spec departures to raise with Rob: none of this is in the design doc. Exploring and renown are per hero (the sign's
+  emblems are the tavern's). Found jobs left in old regions stay on that region's board but leave the quest log.
 
 ## The Quests tab tidied (waiting on Rob's phone test)
 Rob found the tab cluttered (about 4.7 phone screens, the map below a screen-long quest log). He approved a clickable

@@ -72,6 +72,10 @@ import { SITE_LIST, SITE_BY_ID, KEEPER_BY_ID, SITE_TEXT } from '../data/sites.js
 import { REGULARS, BOARD_TEXT, HAPPENING_BY_ID, HAPPENING_EFFECT } from '../data/board.js';
 import { RARE, MASTERY, masteryRank, SITE, HAPPENING, REGULAR_EVERY, goldUnit, MENTOR } from './rules.js';
 import { conditionAt, happeningAt, worldDate } from './world.js';
+import { noteRoll, streakKnocked, streakMods, streakFinds, streakRare } from './streak.js';
+import { regionMods, rareBoost, elusiveBoost, nextPlaceJob, placeJobDone, regularBeat } from './explore.js';
+import { RENOWN_TEXT, PLACE_BY_ID } from '../data/places.js';
+import { EXPLORE } from './rules.js';
 
 export const FOCUSES = ['roam', 'quest', 'delve', 'rift'];
 
@@ -112,12 +116,13 @@ function modsOf(hero) {
   modsCache.set(hero, { sk, g, mods });
   return withBoons(hero, mods);
 }
-// Boons (js/boons.js) run out on the hero's clock, so they are added on top of the cached numbers.
+// Boons (js/boons.js) run out on the hero's clock, and the streak (js/streak.js) and the region's places
+// and renown (js/explore.js) change from task to task, so they are added on top of the cached numbers.
 function withBoons(hero, mods) {
-  const b = boonMods(hero);
-  if (!b) return mods;
+  const extra = [boonMods(hero), streakMods(hero), regionMods(hero)].filter(Boolean);
+  if (!extra.length) return mods;
   const n = { ...mods.n };
-  for (const [k, v] of Object.entries(b)) n[k] = (n[k] ?? 0) + v;
+  for (const b of extra) for (const [k, v] of Object.entries(b)) n[k] = (n[k] ?? 0) + v;
   return { n, sigs: mods.sigs };
 }
 // Potions bought from the travelling merchant go into the next dungeon or Rifts run.
@@ -237,6 +242,7 @@ function rollCheck(state, hero, sk, ctx, bonus, dc, events, rerollOne) {
       fire(hero, events, turn);
     }
   }
+  noteRoll(state, hero, r, events); // the streak counts the roll that stands
   return r;
 }
 const rollNotes = (r) => (r.rerolled ? ' (rerolled a 1)' : '') + (r.dropped != null ? ` (advantage, over a ${r.dropped})` : '') + (r.first != null ? ` (second try, after a ${r.first})` : '') + (r.turned ? ' (overruled)' : '');
@@ -290,6 +296,8 @@ export function currentQuest(hero) {
   const [lo, hi] = REGION_BY_ID[hero.region].levels;
   const h = qp?.errand ? HAPPENING_BY_ID[qp.errand.id] : null;
   if (h) return { story: false, errand: true, id: h.id, title: h.errand.title, check: h.errand.check, notice: h.errand.notice, steps: h.errand.steps.length, level: qp.errand.level, q: h.errand };
+  const found = qp?.job?.place ? PLACE_BY_ID[qp.job.place] : null; // a job found while exploring
+  if (found) return { story: false, place: found.id, den: found.kind === 'den', title: found.job.title, check: found.job.check, notice: found.job.notice, steps: found.job.steps.length, level: clamp(hero.level, lo, hi), q: found.job };
   if (qp?.job) return { story: false, title: qp.job.title, check: 'Odd Jobs', steps: qp.job.steps, level: clamp(hero.level, lo, hi), regular: !!qp.job.regular };
   if (storyReady(hero)) {
     const done = qp?.done ?? 0;
@@ -347,8 +355,10 @@ function roamTask(state, hero, events) {
   const [first, second, beast] = RARES[hero.region]; // two rare monsters, lower level first, and the elusive beast
   const reach = hero.level + 1;
   let monster = null;
-  if (beast.level <= reach && conditionAt(beast.when, hero.region, state.lastSavedAt) && random(state) < RARE.elusive) monster = beast;
-  else if (first.level <= reach && random(state) < RARE.chance * (today(state, hero)?.kind === 'rare' ? HAPPENING.rare : 1)) monster = second.level <= reach && random(state) < 0.5 ? second : first;
+  // A long streak and renown bring rare ones on more often; a rumour found while exploring, the elusive one.
+  const boost = streakRare(hero) * rareBoost(hero);
+  if (beast.level <= reach && conditionAt(beast.when, hero.region, state.lastSavedAt) && random(state) < RARE.elusive * streakRare(hero) * elusiveBoost(hero)) monster = beast;
+  else if (first.level <= reach && random(state) < RARE.chance * boost * (today(state, hero)?.kind === 'rare' ? HAPPENING.rare : 1)) monster = second.level <= reach && random(state) < 0.5 ? second : first;
   if (monster) emit(hero, events, 'rare', fill(pick(state, MASTERY_TEXT.spotted), { monster: monster.name }), { monster: monster.id, rare: monster.rare });
   monster ??= pickWeighted(state, MONSTERS[hero.region], (m) => {
     const above = m.level - hero.level;
@@ -364,10 +374,13 @@ function questTask(state, hero, events) {
     // next story quest, if the hero is up to it; otherwise an odd job, every few of them for the regular.
     const hap = today(state, hero);
     qp.errand = hap && !(hero.errands ?? []).includes(`${hap.id}-${hap.day}`) ? { id: hap.id, day: hap.day, level: hero.level } : null;
+    // Then a job found while exploring, if one waits here.
+    const found = !qp.errand && !qp.job ? nextPlaceJob(hero) : null;
+    if (found) qp.job = { title: found.job.title, steps: found.job.steps.length, place: found.id };
     if (!qp.errand && !qp.job && !storyReady(hero)) {
-      const beat = REGULARS[hero.region].beats[qp.reg ?? 0];
-      qp.job = beat && ((qp.odd ?? 0) + 1) % REGULAR_EVERY === 0
-        ? { title: beat.job, steps: randInt(state, 5, 6), regular: true }
+      const reg = regularBeat(hero, hero.region, qp.reg ?? 0);
+      qp.job = reg && ((qp.odd ?? 0) + 1) % REGULAR_EVERY === 0
+        ? { title: reg.beat.job, steps: randInt(state, 5, 6), regular: true }
         : { title: `${pick(state, ODD_JOBS.jobs)} for ${pick(state, ODD_JOBS.clients)}`, steps: randInt(state, 5, 8) };
     }
   }
@@ -378,6 +391,7 @@ function questTask(state, hero, events) {
     qp.used = {};
     const text = quest.story ? fill(QUEST_TAKEN, { quest: quest.title, notice: quest.notice })
       : quest.errand ? fill(BOARD_TEXT.errandTaken, { place: REGION_BY_ID[hero.region].name, quest: quest.title, notice: quest.notice })
+      : quest.place ? fill(RENOWN_TEXT.jobTaken, { quest: quest.title, notice: quest.notice })
       : fill(quest.regular ? BOARD_TEXT.regularTaken : ODD_JOB_TAKEN, { quest: quest.title });
     emit(hero, events, 'story', text);
   }
@@ -635,7 +649,7 @@ function resolveRoam(state, hero, m, events) {
       hero.stats.rares = (hero.stats.rares ?? 0) + 1;
       loot(state, hero, events, { level: m.level, source: m.rare === 2 ? 'elusive' : 'rare' });
     }
-  } else if (!failed(result) && random(state) < dropChance(hero, 'roam', result.outcome === 'crit') * (today(state, hero)?.kind === 'loot' ? HAPPENING.loot : 1)) loot(state, hero, events, { level: m.level, source: 'roam' });
+  } else if (!failed(result) && random(state) < dropChance(hero, 'roam', result.outcome === 'crit') * streakFinds(hero) * (today(state, hero)?.kind === 'loot' ? HAPPENING.loot : 1)) loot(state, hero, events, { level: m.level, source: 'roam' });
   rest(state, hero, events);
 }
 
@@ -644,7 +658,7 @@ function resolveQuestStep(state, hero, task, events) {
   const quest = currentQuest(hero);
   if (!quest) return; // the board changed under the task (an old save); the next task sorts it out
   const [lo, hi] = baseGold(quest.level);
-  const odd = !quest.story && !quest.errand;
+  const odd = !quest.story && !quest.errand && !quest.place;
   const board = odd ? 1 + tavernMods(state).odd : 1; // the notice board: better-paid odd jobs
   const pay = board * (odd && today(state, hero)?.kind === 'jobs' ? 1 + HAPPENING.jobsGold : 1); // and a day when the whole region wants errands run
   const foe = {
@@ -663,21 +677,22 @@ function resolveQuestStep(state, hero, task, events) {
 function finishQuest(state, hero, qp, quest, events) {
   const sk = modsOf(hero);
   const tav = tavernMods(state);
-  const odd = !quest.story && !quest.errand;
+  const odd = !quest.story && !quest.errand && !quest.place;
   const jobsDay = odd && today(state, hero)?.kind === 'jobs';
   const board = odd ? 1 + tav.odd : 1; // the notice board: better-paid odd jobs
-  const reg = REGULARS[hero.region];
-  const beat = quest.regular ? reg.beats[qp.reg ?? 0] : null;
+  const regular = quest.regular ? regularBeat(hero, hero.region, qp.reg ?? 0) : null; // the first regular, or the second (renown)
+  const beat = regular?.beat ?? null;
   const xp = Math.round(QUEST_DONE_XP * board * levelGapXp(quest.level - hero.level) * xpBonus(state, hero, sk, 'quest'));
   const gold = Math.round(questDoneGold(quest.level) * board * (jobsDay ? 1 + HAPPENING.jobsGold : 1) * dayGold(state, hero) * goldBonus(hero, sk, 'quest') * (1 + 0.05 * Math.max(0, mod(hero.abilities.cha)))) // Charisma: better quest rewards
-    + (quest.errand ? Math.round(goldUnit(quest.level) * HAPPENING.errandGold) : 0);
+    + (quest.errand ? Math.round(goldUnit(quest.level) * HAPPENING.errandGold) : 0)
+    + (quest.place ? Math.round(goldUnit(quest.level) * EXPLORE.jobUnits) : 0);
   hero.gold += gold;
   const done = quest.q ? quest.q.done : beat ? beat.done : pick(state, ODD_JOBS.done);
-  emit(hero, events, 'questdone', fill(QUEST_DONE, { quest: quest.title, done }), { quest: quest.title, story: quest.story, errand: !!quest.errand, regular: !!beat, xp, gold }, { gain: `+${xp} XP, ${gold} gp` });
+  emit(hero, events, 'questdone', fill(QUEST_DONE, { quest: quest.title, done }), { quest: quest.title, story: quest.story, errand: !!quest.errand, place: quest.place ?? null, regular: !!beat, xp, gold }, { gain: `+${xp} XP, ${gold} gp` });
   // Every finished quest pays one piece of gear. A story quest's is chosen for the slot that
   // needs it most; an odd job pays whatever the client had lying about; an errand pays like a chest.
   loot(state, hero, events, quest.story ? { level: quest.level, source: 'quest', slot: weakestSlot(hero) }
-    : quest.errand ? { level: quest.level, source: 'chest' }
+    : quest.errand || quest.place ? { level: quest.level, source: quest.den ? 'boss' : 'chest' }
     : { level: quest.level, source: 'odd', quality: tav.oddQuality + (jobsDay ? HAPPENING.jobsQuality : 0) });
   // A windfall pays the fee again.
   for (const s of sk.sigs.windfall ?? []) {
@@ -699,6 +714,9 @@ function finishQuest(state, hero, qp, quest, events) {
     hero.errands = [...(hero.errands ?? []), `${qp.errand.id}-${qp.errand.day}`].slice(-12);
     qp.errand = null;
     hero.stats.errands = (hero.stats.errands ?? 0) + 1;
+  } else if (quest.place) {
+    qp.job = null;
+    placeJobDone(hero, quest.place);
   } else {
     qp.odd += 1;
     qp.job = null;
@@ -706,7 +724,8 @@ function finishQuest(state, hero, qp, quest, events) {
     if (beat) {
       // The regular's story moves on; when it is told, they send something worth having.
       qp.reg = (qp.reg ?? 0) + 1;
-      if (qp.reg >= reg.beats.length) {
+      if (regular.last) {
+        const reg = regular.who;
         hero.stats.regulars = (hero.stats.regulars ?? 0) + 1;
         emit(hero, events, 'regular', fill(BOARD_TEXT.regularGift, { name: hero.name, title: reg.name }), { regular: reg.id, region: hero.region });
         loot(state, hero, events, { level: quest.level, source: 'chest', slot: weakestSlot(hero) });
@@ -754,7 +773,7 @@ function resolveRoom(state, hero, task, events) {
     }
   }
   // A room cleared cleanly sometimes has a chest in it.
-  if (won && random(state) < dropChance(hero, 'room', crit) * (today(state, hero)?.kind === 'loot' ? HAPPENING.loot : 1)) loot(state, hero, events, { level: d.level, source: 'room' });
+  if (won && random(state) < dropChance(hero, 'room', crit) * streakFinds(hero) * (today(state, hero)?.kind === 'loot' ? HAPPENING.loot : 1)) loot(state, hero, events, { level: d.level, source: 'room' });
   run.room += 1;
 
   // Between rooms: free healing from skills first, then a potion if it is still needed.
@@ -924,7 +943,7 @@ function resolveRiftFloor(state, hero, task, events) {
     loot(state, hero, events, { level: MAX_LEVEL, source: 'boss' });
     const missing = Object.keys(LEGENDARIES).filter((r) => !wearsLegend(hero, r));
     if (missing.length && random(state) < RIFT.legend) loot(state, hero, events, { legend: pick(state, missing), legendLevel: MAX_LEVEL, source: 'boss' });
-  } else if (!failed(result) && random(state) < dropChance(hero, 'room', result.outcome === 'crit')) {
+  } else if (!failed(result) && random(state) < dropChance(hero, 'room', result.outcome === 'crit') * streakFinds(hero)) {
     loot(state, hero, events, { level: MAX_LEVEL, source: 'room' });
   }
   if (floor > (hero.stats.riftBest ?? 0)) {
@@ -953,6 +972,7 @@ function foeRank(id) {
 function knockOut(state, hero, foe, events, source) {
   hero.hp = 0;
   hero.stats.knockouts += 1;
+  streakKnocked(hero, events);
   if (foe.id) {
     hero.grudges[foe.id] = true;
     const mine = foeRank(foe.id);

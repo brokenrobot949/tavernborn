@@ -16,6 +16,7 @@ import { regionOpen } from '../hero.js';
 import { delveTarget, storyReady, storyOpensAt } from '../tasks.js';
 import { happeningsOn, dayOf } from '../world.js';
 import { canTake } from '../board.js';
+import { nextPlaceJob } from '../explore.js';
 import { STORY_QUESTS, MAX_LEVEL } from '../rules.js';
 
 const mid = (name) => name.replace(/^The /, 'the ');
@@ -37,6 +38,10 @@ export function barkeepWord(state, hero, now = new Date()) {
   const h = news[r.id];
   if (h && !ranToday(h) && hero.focus !== 'quest') {
     return say(`errand:${h.id}`, `${h.name}. ${h.errand.title} is on the quest board here today, and it pays a piece of gear.`, quest);
+  }
+  const found = nextPlaceJob(hero);
+  if (found && hero.focus !== 'quest') {
+    return say(`found:${found.id}`, `${found.name}, found while exploring, has a job going: ${found.job.title}. It pays a piece of gear and a purse.`, quest);
   }
   const done = hero.questProgress[r.id]?.done ?? 0;
   if (storyReady(hero, r.id) && hero.focus !== 'quest') {

@@ -905,3 +905,101 @@ button.log-entry:active { background: #f6efdc; }
 @keyframes cap-breathe { 0%, 100% { opacity: 0.6; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes cap-flare { 0% { opacity: 0.9; transform: scale(0.8); } 100% { opacity: 0; transform: scale(1.6); } }
 @media (prefers-reduced-motion: reduce) { .cap-aura i, .scene.attacking .cap-aura i:last-child { animation: none; } .move-pop { animation-duration: 0.01s; animation-fill-mode: none; opacity: 1; } }
+
+/* ----- Exploring, renown, and the streak (after the Quests tab was tidied) ----- */
+/* The road map: how much of each region is explored, and a hint that a region opens close up. */
+.worldmap .map-pct { font: 700 9px var(--body); text-anchor: middle; fill: #5a3e10; paint-order: stroke; stroke: #f6ecd2; stroke-width: 3px; pointer-events: none; }
+.map-hint { position: absolute; left: 8px; top: 8px; font-size: 0.72rem; color: #5a4126; background: rgba(246, 236, 210, 0.88); padding: 2px 8px; border-radius: 10px; pointer-events: none; }
+/* A region close up. */
+.closeup { display: block; width: 100%; height: auto; touch-action: manipulation; }
+.closeup .cu-sea { fill: #8fb8c4; opacity: 0.8; }
+.closeup .cu-marks { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+.closeup .cu-marks.m-trees { fill: var(--ink); fill-opacity: 0.35; }
+.closeup .cu-marks.m-lava { stroke-width: 1.8; opacity: 0.85; }
+.closeup .cu-road-bed { fill: none; stroke: rgba(246, 236, 210, 0.75); stroke-width: 9; stroke-linecap: round; }
+.closeup .cu-road { fill: none; stroke: #7a4f22; stroke-width: 1.6; stroke-dasharray: 5 5; stroke-linecap: round; }
+.closeup .cu-fog { fill: #efe3c6; }
+.closeup .cu-hatch { stroke: #cdb98f; stroke-width: 1; }
+.closeup .cu-edge { fill: none; stroke: #8a6a3a; stroke-width: 1.5; stroke-dasharray: 2 4; }
+.closeup .hit { fill: transparent; }
+.closeup .cu-land, .closeup .cu-place { cursor: pointer; }
+.closeup .cu-land:focus, .closeup .cu-place:focus { outline: none; }
+.closeup .disc { fill: #fbf5e6; stroke: #2b2118; stroke-width: 2; }
+.closeup .cu-land .disc { fill: #2f2836; stroke: #f6dc8c; }
+.closeup .cu-land.site .disc { fill: #5a4a70; }
+.closeup .cu-glyph { fill: none; stroke: #8a5418; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.closeup .cu-glyph .fill { fill: #8a5418; stroke: none; }
+.closeup .cu-land .cu-glyph { stroke: #f6dc8c; }
+.closeup .cu-land .cu-glyph .fill { fill: #f6dc8c; }
+.closeup .picked .disc, .closeup :focus-visible .disc { stroke: #8a2f24; stroke-width: 3; }
+.closeup .cu-place.picked .disc { fill: #f6dc8c; }
+.closeup-frame .cu-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 6px; background: linear-gradient(rgba(43, 33, 24, 0.82), rgba(43, 33, 24, 0)); color: #fff; pointer-events: none; }
+.cu-bar > * { pointer-events: auto; }
+.cu-back { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 18px; background: rgba(251, 245, 230, 0.95); color: var(--ink); font: 700 0.82rem var(--display); flex: none; }
+.cu-title { display: grid; min-width: 0; line-height: 1.15; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.cu-title strong { font: 700 0.98rem var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-title span { font-size: 0.74rem; opacity: 0.92; }
+.cu-explored { margin-left: auto; display: grid; justify-items: end; gap: 3px; font: 700 0.78rem var(--body); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); flex: none; }
+.cu-meter { width: 80px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); overflow: hidden; }
+.cu-meter i { display: block; height: 100%; background: #f6dc8c; }
+/* The place picked on a close-up. */
+.place-card { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; padding: 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--region); }
+.pc-badge { grid-row: span 3; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 1.35rem; background: color-mix(in srgb, var(--region) 16%, #fff); color: var(--region); border: 2px solid var(--region); }
+.pc-kind { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); font-weight: 600; }
+.place-card h3 { font-size: 1.05rem; }
+.pc-text { grid-column: 2; font-size: 0.9rem; }
+.pc-gives { grid-column: 1 / -1; margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: #fff6d8; border: 1px solid #d9b45a; font-size: 0.88rem; display: flex; gap: 8px; align-items: flex-start; }
+.pc-gives .icon { color: #8a5a10; margin-top: 2px; flex: none; }
+.pc-acts, .pc-note { grid-column: 1 / -1; margin-top: 4px; }
+/* Places found, on the region card. */
+.found-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.found-head strong { font-family: var(--display); }
+.found-head span { font-size: 0.8rem; color: var(--ink-soft); }
+.found-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.found-place { aspect-ratio: 1; min-width: 0; max-width: 100%; padding: 0; border-radius: 7px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; font-size: 1.15rem; color: var(--region); }
+.found-place.unknown { background: repeating-linear-gradient(135deg, var(--parchment), var(--parchment) 4px, var(--parchment-deep) 4px, var(--parchment-deep) 6px); color: #a8946f; font: 700 0.95rem var(--display); }
+/* Renown, on the region card. */
+.renown-box { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--region) 7%, #fff); border: 1px solid color-mix(in srgb, var(--region) 45%, var(--line)); }
+.renown-seal { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 700 1.2rem var(--display); color: #fff; background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--region) 60%, #fff), var(--region) 60%, color-mix(in srgb, var(--region) 70%, #000)); border: 2px solid #fff; box-shadow: 0 0 0 2px var(--region); }
+.renown-now { display: grid; gap: 2px; min-width: 0; }
+.renown-kind { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); font-weight: 600; }
+.renown-now strong { font: 700 1rem var(--display); }
+.renown-now .hint { margin: 2px 0 0; font-size: 0.8rem; }
+.renown-more { grid-column: 1 / -1; font-size: 0.85rem; }
+.renown-more summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.renown-ranks { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.renown-ranks li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
+.renown-ranks li.next { border-color: var(--region); border-style: dashed; }
+.renown-ranks li.later { opacity: 0.65; }
+.renown-pip { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 0.8rem var(--display); background: var(--parchment-deep); color: var(--ink-soft); }
+.renown-ranks li.got .renown-pip { background: var(--region); color: #fff; }
+.renown-ranks strong { font: 700 0.92rem var(--display); }
+.renown-ranks p { font-size: 0.8rem; color: var(--ink-soft); }
+.renown-need { font-size: 0.72rem; font-weight: 600; color: #8a5a10; }
+/* The streak, under the orders. */
+.streak { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: linear-gradient(135deg, #3a2418, #2b2118); color: #f6ecd2; }
+.streak.cold { background: linear-gradient(135deg, #514538, #3d342a); }
+.streak-top { display: flex; align-items: center; gap: 10px; }
+.streak-flame { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 1.35rem; color: #fff6d8; background: radial-gradient(circle at 50% 65%, #f2a03d, #d8572a 60%, #7a2a10); box-shadow: 0 0 calc(4px + var(--heat, 0) * 14px) rgba(242, 160, 61, calc(0.25 + var(--heat, 0) * 0.5)); }
+.streak.cold .streak-flame { background: radial-gradient(circle, #8a7a66, #5c4f40); box-shadow: none; color: #d8ccb8; }
+@media (prefers-reduced-motion: no-preference) { .streak:not(.cold) .streak-flame .icon { animation: streak-flicker 1.6s ease-in-out infinite; } }
+@keyframes streak-flicker { 0%, 100% { transform: scale(1) rotate(0); } 40% { transform: scale(1.08) rotate(-3deg); } 70% { transform: scale(0.96) rotate(2deg); } }
+.streak-name { display: grid; line-height: 1.2; min-width: 0; }
+.streak-name strong { font: 700 1.02rem var(--display); color: #fff; }
+.streak-name span { font-size: 0.78rem; color: #e3d3b4; }
+.streak-count { margin-left: auto; font: 700 1.5rem/1 var(--display); color: #f6dc8c; font-variant-numeric: tabular-nums; }
+.streak-track { position: relative; height: 10px; margin: 2px 0 14px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); }
+.streak-track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, #d8572a, #f2a03d); }
+.streak-track .tick { position: absolute; top: -3px; width: 2px; height: 16px; background: rgba(255, 255, 255, 0.5); }
+.streak-track .tick.hit { background: #f6dc8c; }
+.streak-track .tick span { position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 0.66rem; color: #e3d3b4; font-variant-numeric: tabular-nums; }
+.streak-perks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.streak-perks .perk { font-size: 0.75rem; padding: 3px 8px; border-radius: 10px; background: rgba(246, 220, 140, 0.16); border: 1px solid rgba(246, 220, 140, 0.45); color: #f6dc8c; }
+.streak-perks .perk.off { background: transparent; border-style: dashed; color: #bfae90; border-color: rgba(191, 174, 144, 0.5); }
+.streak .charm { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; padding: 3px 8px; border-radius: 12px; border: 1px dashed rgba(191, 174, 144, 0.6); color: #bfae90; }
+.streak .charm.held { border: 1px solid #8fd18f; background: rgba(120, 200, 120, 0.16); color: #c8f0c0; }
+.streak-rule { font-size: 0.76rem; color: #d6c6a8; }
+/* The Hero tab's chip for the streak. */
+.boon.streak-chip .icon { color: #a8946f; }
+.boon.streak-chip.hot { background: #fde9d2; border-color: #e39a5a; color: #6a2a0c; }
+.boon.streak-chip.hot .icon { color: #d8572a; }

@@ -23,6 +23,7 @@ import { restedXp } from './tavern.js';
 import { chronicle, maxHp } from './hero.js';
 import { giveBoon, pruneBoons } from './boons.js';
 import { giveLoot, giveXp } from './tasks.js';
+import { merchantShare } from './explore.js';
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 const OPEN_ROAD = new Set(['roam', 'quest', 'travel', 'return']); // tasks after which a choice can turn up
@@ -128,7 +129,8 @@ export function nextVisit(date) {
   for (let i = 1; i <= 14; i++) if (merchantOn(new Date(date.getFullYear(), date.getMonth(), date.getDate() + i)).here) return i;
   return null;
 }
-export const warePrice = (hero, ware) => Math.max(5, Math.round((ware.price * goldUnit(hero.level)) / 5) * 5);
+// Renown where the hero stands takes a tenth off (js/explore.js).
+export const warePrice = (hero, ware) => Math.max(5, Math.round((ware.price * goldUnit(hero.level) * merchantShare(hero)) / 5) * 5);
 // What has been bought on today's visit (shared by the whole tavern).
 export function boughtToday(state, date) {
   const m = state.tavern.merchant;

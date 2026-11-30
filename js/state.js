@@ -6,7 +6,9 @@ import { RACES } from '../data/races.js';
 import { SKILLS_REWRITTEN } from '../data/chronicle.js';
 import { CLASSES } from '../data/classes.js';
 import { REGION_BY_ID, START_REGION } from '../data/regions.js';
-import { chronicle, ADVENTURE_FIELDS, GROWTH_FIELDS, LEGACY_FIELDS, ROAD_FIELDS, EXPLORE_FIELDS, LATE_FIELDS, STATS, abilityPointsBy } from './hero.js';
+import { chronicle, ADVENTURE_FIELDS, GROWTH_FIELDS, LEGACY_FIELDS, ROAD_FIELDS, EXPLORE_FIELDS, LATE_FIELDS, WORLD_FIELDS, STATS, abilityPointsBy } from './hero.js';
+import { PLACES, PLACE_BY_ID } from '../data/places.js';
+import { exploreTotal } from './explore.js';
 import { SITE_BY_ID } from '../data/sites.js';
 import { BOUNTIES, HAPPENING_BY_ID } from '../data/board.js';
 import { CHOICE_BY_ID } from '../data/road.js';
@@ -29,7 +31,7 @@ export function newSave(seed = (Date.now() ^ Math.floor(Math.random() * 0x100000
     version: SAVE_VERSION,
     lastSavedAt: now,
     rngSeed: seed >>> 0,
-    tavern: { upgrades: {}, legends: [], legacyBonus: 0, trophies: [], relics: [], merchant: null, name: null, sign: { board: 'oak', ink: 'gold', emblem: 'none', motto: 0 } },
+    tavern: { upgrades: {}, legends: [], legacyBonus: 0, trophies: [], relics: [], merchant: null, name: null, sign: { board: 'oak', ink: 'gold', emblem: 'none', motto: 0 }, emblems: [] },
     activeHeroId: null,
     heroes: [],
   };
@@ -113,7 +115,9 @@ function tavernFields(save) {
   // The name and the sign (after round four): kept if readable, else the tavern's own.
   const name = typeof t.name === 'string' ? cleanTavernName(t.name) : null;
   const sign = signOf({ tavern: t });
-  save.tavern = { ...t, upgrades, legends, trophies, relics, merchant, name, sign, legacyBonus: legacyFor(legends.length) };
+  // The sign's renown emblems (after the Quests tab was tidied): regions, each once.
+  const emblems = Array.isArray(t.emblems) ? [...new Set(t.emblems)].filter((id) => REGION_BY_ID[id]) : [];
+  save.tavern = { ...t, upgrades, legends, trophies, relics, merchant, name, sign, emblems, legacyBonus: legacyFor(legends.length) };
 }
 
 // After Phase 7 (version 6): choices on the road, boons, the merchant's potions, festivals, and
@@ -184,6 +188,23 @@ function lateFields(h) {
   h.fired = fired;
 }
 
+// The streak, exploring, and renown (after the Quests tab was tidied). No version change: anything unreadable
+// is dropped, and a hero from an older save starts with no streak, nothing explored, and no renown.
+function worldFields(h) {
+  for (const [key, value] of Object.entries(WORLD_FIELDS())) h[key] ??= value;
+  const s = h.streak && typeof h.streak === 'object' ? h.streak : {};
+  const n = Number.isFinite(s.n) && s.n > 0 ? Math.floor(s.n) : 0;
+  h.streak = { n, best: Math.max(n, Number.isFinite(s.best) && s.best > 0 ? Math.floor(s.best) : 0), charm: s.charm === true };
+  const byRegion = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => REGION_BY_ID[k] && Number.isFinite(v) && v > 0).map(([k, v]) => [k, f(k, v)]));
+  h.explore = byRegion(h.explore, (k, v) => Math.min(exploreTotal(k), v));
+  h.renown = byRegion(h.renown, (k, v) => Math.floor(v));
+  h.found = byRegion(h.found, (k, v) => Math.min(PLACES[k].length, Math.floor(v)));
+  const jobs = Array.isArray(h.placeJobs) ? h.placeJobs : [];
+  h.placeJobs = [...new Set(jobs)].filter((id) => ['job', 'den'].includes(PLACE_BY_ID[id]?.kind) && PLACES[PLACE_BY_ID[id].region].indexOf(PLACES[PLACE_BY_ID[id].region].find((p) => p.id === id)) < (h.found[PLACE_BY_ID[id].region] ?? 0));
+  // A job in progress that no longer exists is dropped from the board.
+  for (const qp of Object.values(h.questProgress ?? {})) if (qp?.job?.place && !h.placeJobs.includes(qp.job.place)) { qp.job = null; qp.started = false; qp.step = 0; }
+}
+
 // Bring an older or partial save up to the current shape, or throw if it is not a save at all.
 export function migrate(save) {
   if (!save || typeof save !== 'object' || !Array.isArray(save.heroes)) throw new Error('That is not a Tavernborn save.');
@@ -202,6 +223,7 @@ export function migrate(save) {
     roadFields(h);
     exploreFields(h);
     lateFields(h);
+    worldFields(h);
     if (!['roam', 'quest', 'delve', 'rift'].includes(h.focus) || (h.focus === 'rift' && h.level < MAX_LEVEL)) h.focus = 'roam';
     // XP never sits below the hero's own level, whatever happened to the curve.
     h.xp = Math.max(Number(h.xp) || 0, xpForLevel(Math.min(h.level, MAX_LEVEL)));

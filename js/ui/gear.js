@@ -156,6 +156,8 @@ export function mountGear(root, app) {
         stat('eye', 'Rare monsters beaten', num(s.rares ?? 0), 'gold'),
         stat('board', 'Bounties done', num(s.bounties ?? 0), 'green'),
         stat('star', 'Errands run', num(s.errands ?? 0), 'green'),
+        stat('compass', 'Places found exploring', num(s.places ?? 0), 'green'),
+        stat('flame', 'Longest streak', `${num(s.bestStreak ?? 0)} rolls`, 'gold'),
         stat('trinket', 'Gear found', `${num(s.itemsFound)}, ${num(s.upgrades)} worn`, 'blue'),
         stat('coin', 'Sold the rest for', `${num(s.soldFor)} gp`, 'gold'),
         stat('skull', 'Knockouts', num(s.knockouts), 'red'),

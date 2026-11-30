@@ -4,6 +4,8 @@
 // and one line saying what the hero does next, and the card of the region tapped, in three parts:
 // Overview (progress, today's happening, travel), Places (the dungeon and the two lesser delves), and
 // Quest board (the errand, the story, the regular).
+// Tapping an open region opens its close-up (js/ui/closeup.js): its fog, the places found while exploring,
+// and the dungeon and delves; "The road" goes back. The card shows renown there, and the orders a streak meter.
 // The hero is always on the map, in their own gear: standing beside the region they are in, walking the
 // road while they travel, and at the tavern's door while they recover there.
 //
@@ -24,7 +26,7 @@ import { happeningsOn, dayOf } from '../world.js';
 import { canTake } from '../board.js';
 import { STORY_QUESTS, TRAVEL_SECONDS_PER_REGION, MAX_LEVEL, RIFT } from '../rules.js';
 import { RIFT_NAME, RIFT_TEXT } from '../../data/tavern.js';
-import { el } from './dom.js';
+import { el, num } from './dom.js';
 import { showChapter } from './story.js';
 import { icon, ICONS } from './icons.js';
 import { SpriteView, heroLook } from '../sprite.js';
@@ -32,6 +34,11 @@ import { portraitOf } from '../tavern.js';
 import { questLogKey, liveCount, logCard, bar, mountQuestSheet } from './questlog.js';
 import { barkeepWord, setAside, isSetAside } from './barkeep.js';
 import { riftRuleOn, RIFT_RULE_BY_ID } from '../rifts.js';
+import { drawCloseup, frontier, CU_W, CU_H, PLACE_ICON } from './closeup.js';
+import { exploredShare, foundCount, renownRank, renownPoints, renownAt, rankName, rankGives, placeGives, placeKindName, regularBeat, nextPlaceJob } from '../explore.js';
+import { PLACES, PLACE_BY_ID } from '../../data/places.js';
+import { streakTier, tierName } from '../streak.js';
+import { STREAK } from '../rules.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => {
@@ -174,15 +181,19 @@ function orderLine(hero) {
   if (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${h.errand.title}, today only.`];
   const done = qp?.done ?? 0;
   if (storyReady(hero)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${QUESTS[r.id][done].title}, story quest ${done + 1} of ${STORY_QUESTS}.`];
-  const reg = REGULARS[r.id];
-  const forReg = (qp?.reg ?? 0) < reg.beats.length && ((qp?.odd ?? 0) + 1) % 4 === 0;
-  return [`Questing in ${mid(r.name)}.`, `Next on the board: an odd job${forReg ? `, for ${reg.name}` : ''}.${done < STORY_QUESTS ? ` Story quest ${done + 1} opens at level ${storyOpensAt(r.id, done)}.` : ''}`];
+  const found = nextPlaceJob(hero);
+  if (found) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${found.job.title}, found while exploring.`];
+  const reg = regularBeat(hero, r.id, qp?.reg ?? 0);
+  const forReg = reg && ((qp?.odd ?? 0) + 1) % 4 === 0;
+  return [`Questing in ${mid(r.name)}.`, `Next on the board: an odd job${forReg ? `, for ${reg.who.name}` : ''}.${done < STORY_QUESTS ? ` Story quest ${done + 1} opens at level ${storyOpensAt(r.id, done)}.` : ''}`];
 }
 
 export function mountMap(root, app) {
   let selected = null; // region id whose details are showing; follows the hero until tapped
   let followed = null;
   let part = 'overview'; // the part of the region card on show: overview, places, or board
+  let view = null; // a region id while its close-up is on show, null for the whole road
+  let picked = null; // in a close-up: a place id, 'dungeon', or a lesser delve's id
   let key = '';
   // The hero on the map: a small sprite beside their region, or walking the road by how far the journey has got.
   const walkCanvas = el('canvas', {});
@@ -195,6 +206,7 @@ export function mountMap(root, app) {
   let legs = []; // the road's legs as path elements, for measuring
   let cardNow = null; // the region card drawn last
   let scrollToCard = false; // set when the quest log opens a region, so the card is brought into view
+  let scrollToMap = false; // set when a found place is tapped on the card, so its close-up is in view
   const moreOpen = new Set(); // places whose "About this place" is folded open, kept across redraws
   const sheet = mountQuestSheet(app, goTo);
 
@@ -242,8 +254,9 @@ export function mountMap(root, app) {
         r.id === selected ? svg('circle', { r: 20, class: 'ring' }) : null,
         state === 'locked' ? mapIcon('lock', 'translate(-7 -8) scale(0.58)') : number,
         open && news[r.id] ? svg('g', { class: 'news', transform: 'translate(-15 -15)' }, svg('circle', { r: 7.5 }), mapIcon('star', 'translate(-5.4 -5.4) scale(0.45)')) : null,
-        label);
-      const pickIt = () => { if (selected !== r.id) part = 'overview'; selected = r.id; app.changed(); };
+        label,
+        open ? svg('text', { x: 0, y: 46, class: 'map-pct' }, `${Math.floor(exploredShare(hero, r.id) * 100)}% explored`) : null);
+      const pickIt = () => { if (selected !== r.id) part = 'overview'; selected = r.id; if (open) { view = r.id; picked = null; } app.changed(); };
       node.addEventListener('click', pickIt);
       node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickIt(); } });
       map.append(node);
@@ -302,7 +315,33 @@ export function mountMap(root, app) {
         return b;
       })),
       el('p', { className: 'order-line' }, el('strong', { textContent: lead }), ` ${rest}`),
+      streakMeter(hero),
       orderHelp(hero));
+  }
+
+  // The streak (js/streak.js): rolls since the last natural 1, its tier and what that gives, and the charm.
+  function streakMeter(hero) {
+    const s = hero.streak ?? { n: 0, best: 0, charm: false };
+    const t = streakTier(s.n);
+    const top = STREAK.tiers[STREAK.tiers.length - 1];
+    const pos = (v) => `${Math.min(100, (Math.log(1 + v) / Math.log(1 + top)) * 100)}%`;
+    const fill = el('i');
+    fill.style.width = pos(s.n);
+    const perks = (k) => [STREAK.gold[k] && `+${Math.round(STREAK.gold[k] * 100)}% gold`, STREAK.finds[k] > 1 && `gear finds x${STREAK.finds[k]}`, STREAK.xp[k] && `+${Math.round(STREAK.xp[k] * 100)}% XP`, STREAK.rare[k] > 1 && `rare monsters x${STREAK.rare[k]}`].filter(Boolean);
+    const box = el('div', { className: 'streak' + (t ? '' : ' cold') },
+      el('div', { className: 'streak-top' },
+        el('span', { className: 'streak-flame' }, icon('flame')),
+        el('div', { className: 'streak-name' }, el('strong', { textContent: tierName(t) ?? 'No streak yet' }), el('span', { textContent: `Rolls since the last natural 1. Best: ${num(s.best)}` })),
+        el('span', { className: 'streak-count', textContent: num(s.n) })),
+      el('div', { className: 'streak-track', attrs: { role: 'img', 'aria-label': `Streak ${s.n}; tiers at ${STREAK.tiers.join(', ')}` } }, fill,
+        ...STREAK.tiers.map((x) => { const tick = el('span', { className: 'tick' + (s.n >= x ? ' hit' : '') }, el('span', { textContent: String(x) })); tick.style.left = pos(x); return tick; })),
+      el('div', { className: 'streak-perks' },
+        ...(t ? perks(t).map((p) => el('span', { className: 'perk', textContent: p })) : [el('span', { className: 'perk off', textContent: 'Nothing yet' })]),
+        t < STREAK.tiers.length ? el('span', { className: 'perk off', textContent: `At ${STREAK.tiers[t]}: ${perks(t + 1).at(-1)}` }) : null,
+        el('span', { className: 'charm' + (s.charm ? ' held' : '') }, icon('clover'), el('span', { textContent: s.charm ? 'Charm held' : 'No charm' }))),
+      el('p', { className: 'streak-rule', textContent: 'Every roll counts, in any order. A natural 1 ends the streak; a natural 20 gives a lucky charm that takes the next natural 1 instead.' }));
+    box.style.setProperty('--heat', String(t / STREAK.tiers.length));
+    return box;
   }
 
   // How many things can be done now in each part of a region's card, for the numbers on its pills.
@@ -310,7 +349,8 @@ export function mountMap(root, app) {
     const here = r.id === hero.region;
     const places = here ? [DUNGEONS[r.id], ...SITES[r.id]].filter((p) => !(p.site ? hero.siteClears?.[p.id] : hero.dungeonClears[r.id] > 0) && p.level <= hero.level).length : 0;
     const h = happeningsOn(new Date())[r.id];
-    const board = (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`) ? 1 : 0) + (storyReady(hero, r.id) ? 1 : 0);
+    const board = (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`) ? 1 : 0) + (storyReady(hero, r.id) ? 1 : 0)
+      + (hero.placeJobs ?? []).filter((id) => PLACE_BY_ID[id]?.region === r.id).length;
     return { overview: 0, places, board };
   }
 
@@ -353,15 +393,19 @@ export function mountMap(root, app) {
     const qp = hero.questProgress[r.id];
     const story = qp?.done ?? 0;
     const clears = hero.dungeonClears[r.id] ?? 0;
-    const reg = REGULARS[r.id];
-    const regDone = Math.min(qp?.reg ?? 0, reg.beats.length);
+    const rb = regularBeat(hero, r.id, qp?.reg ?? 0);
+    const found = foundCount(hero, r.id);
+    const share = exploredShare(hero, r.id);
     kids.push(el('div', { className: 'ledger' },
+      ledgerLine('compass', 'Explored', `${Math.floor(share * 100)}%`, share, 1),
+      ledgerLine('pin', 'Places found', `${found} of ${PLACES[r.id].length}`, found, PLACES[r.id].length),
       ledgerLine('eye', 'Monsters met', `${met} of ${all.length}`, met, all.length),
       ledgerLine('star', 'Rare ones', `${rareMet} of ${RARES[r.id].length}`, rareMet, RARES[r.id].length),
       ledgerLine('scroll', 'Story quests', `${story} of ${STORY_QUESTS}`, story, STORY_QUESTS),
       ledgerLine('flag', 'Lesser delves', `${sitesDone} of ${SITES[r.id].length}`, sitesDone, SITES[r.id].length),
       ledgerLine('door', 'Dungeon', clears ? `Cleared ${times(clears)}` : 'Not cleared', clears ? 1 : 0, 1),
-      ledgerLine('heart', 'The regular', `${regDone} of ${reg.beats.length} jobs`, regDone, reg.beats.length)));
+      rb ? ledgerLine('heart', 'The regular', `${rb.index} of ${rb.who.beats.length} jobs`, rb.index, rb.who.beats.length) : ledgerLine('heart', 'The regular', 'Done', 1, 1)));
+    kids.push(renownBox(hero, r));
     const news = happeningsOn(new Date())[r.id];
     if (news) {
       kids.push(el('div', { className: 'news-box' },
@@ -388,6 +432,31 @@ export function mountMap(root, app) {
         : `About ${minutes} minutes on the road. ${hero.name} sets off when the current task ends.${hero.delve ? ' Leaving abandons the dungeon run in progress.' : ''}` }));
     }
     return kids;
+  }
+
+  // Renown here: the rank, the way to the next, and what all five give.
+  function renownBox(hero, r) {
+    const rank = renownRank(hero, r.id);
+    const have = renownPoints(hero, r.id);
+    const at = renownAt(r.id);
+    const from = rank ? at[rank - 1] : 0;
+    const fill = el('i');
+    fill.style.width = `${rank >= at.length ? 100 : Math.min(100, (100 * (have - from)) / (at[rank] - from))}%`;
+    const list = el('ol', { className: 'renown-ranks' }, ...at.map((need, k) => el('li', { className: k < rank ? 'got' : k === rank ? 'next' : 'later' },
+      el('span', { className: 'renown-pip' }, k < rank ? icon('check') : String(k + 1)),
+      el('div', {}, el('strong', { textContent: rankName(r.id, k + 1) }), el('p', { textContent: rankGives(r.id, k + 1, hero.name) }), k >= rank ? el('span', { className: 'renown-need', textContent: `At ${num(need)}` }) : null))));
+    const more = el('details', { className: 'renown-more' }, el('summary', { textContent: 'What renown brings' }), list,
+      el('p', { className: 'hint', textContent: 'Earned here: a monster beaten 1, a quest step 2, a dungeon room 3, a quest finished 15, a place found 25, a dungeon or delve cleared 40.' }));
+    more.open = moreOpen.has('renown');
+    more.addEventListener('toggle', () => { if (more.open) moreOpen.add('renown'); else moreOpen.delete('renown'); });
+    return el('div', { className: 'renown-box' },
+      el('span', { className: 'renown-seal', textContent: String(rank) }),
+      el('div', { className: 'renown-now' },
+        el('p', { className: 'renown-kind', textContent: 'Renown' }),
+        el('strong', { textContent: rankName(r.id, rank) ?? 'A stranger here' }),
+        el('div', { className: 'bar thin' }, fill),
+        el('p', { className: 'hint', textContent: rank < at.length ? `${num(at[rank] - have)} more to ${rankName(r.id, rank + 1)}: ${rankGives(r.id, rank + 1, hero.name)}` : 'The highest rank here.' })),
+      more);
   }
 
   // Places: the dungeon and the two lesser delves, one row each, with what each is about folded away.
@@ -426,6 +495,12 @@ export function mountMap(root, app) {
     };
     const kids = [row(DUNGEONS[r.id]), ...SITES[r.id].map(row)];
     if (!here) kids.push(el('p', { className: 'hint', textContent: `Travel to ${mid(r.name)} to delve here.` }));
+    const n = foundCount(hero, r.id);
+    kids.push(el('div', { className: 'found-head' }, el('strong', { textContent: 'Found while exploring' }), el('span', { textContent: `${n} of ${PLACES[r.id].length}, ${Math.floor(exploredShare(hero, r.id) * 100)}% explored` })),
+      el('div', { className: 'found-grid' }, ...PLACES[r.id].map((p, k) => (k < n
+        ? el('button', { type: 'button', className: 'found-place', attrs: { 'aria-label': p.name, title: p.name }, onclick: () => { view = r.id; picked = p.id; scrollToMap = true; app.changed(); } }, icon(PLACE_ICON[p.kind]))
+        : el('span', { className: 'found-place unknown', textContent: '?', attrs: { 'aria-label': 'Not found yet' } })))),
+      el('p', { className: 'hint', textContent: 'Roaming here explores the region; quest steps explore half as much. Tap a place to see it on the map.' }));
     return kids;
   }
 
@@ -461,11 +536,17 @@ export function mountMap(root, app) {
         have: story, need: STORY_QUESTS,
         action: ready && here && !questing ? questBtn('Quest here') : null }));
     }
-    const reg = REGULARS[r.id];
-    const regDone = Math.min(qp?.reg ?? 0, reg.beats.length);
-    kids.push(regDone < reg.beats.length
-      ? logCard({ glyph: 'heart', region: r.id, kind: 'A regular', title: `${reg.name}: job ${regDone + 1} of ${reg.beats.length}`, note: 'Every fourth odd job on the board here is theirs. After the last, they send a piece of gear.', have: regDone, need: reg.beats.length })
-      : logCard({ glyph: 'heart', region: r.id, kind: 'A regular', title: `${reg.name}: all ${reg.beats.length} jobs done`, note: 'They sent a piece of gear by way of thanks.', done: true }));
+    for (const id of hero.placeJobs ?? []) {
+      const p = PLACE_BY_ID[id];
+      if (p?.region !== r.id || inHand?.place === id) continue;
+      kids.push(logCard({ glyph: PLACE_ICON[p.kind], region: r.id, kind: p.kind === 'den' ? 'Found while exploring: a den' : 'Found while exploring',
+        title: p.job.title, note: `${p.job.notice} Pays a piece of gear and a purse.`, action: here && !questing ? questBtn('Take it') : null }));
+    }
+    const rb = regularBeat(hero, r.id, qp?.reg ?? 0);
+    const second = renownRank(hero, r.id) < 3 ? ' A second regular comes with renown rank 3.' : '';
+    kids.push(rb
+      ? logCard({ glyph: 'heart', region: r.id, kind: rb.who === REGULARS[r.id] ? 'A regular' : 'A second regular', title: `${rb.who.name}: job ${rb.index + 1} of ${rb.who.beats.length}`, note: 'Every fourth odd job on the board here is theirs. After the last, they send a piece of gear.', have: rb.index, need: rb.who.beats.length })
+      : logCard({ glyph: 'heart', region: r.id, kind: 'The regulars', title: 'Every regular\'s jobs done', note: `They sent gear by way of thanks.${second}`, done: true }));
     if (qp?.odd) kids.push(el('p', { className: 'hint', textContent: `Odd jobs done here: ${qp.odd}.` }));
     return kids;
   }
@@ -475,7 +556,9 @@ export function mountMap(root, app) {
     if (!REGION_INDEX[selected] && selected !== REGIONS[0].id) selected = hero.region;
     const qp = hero.questProgress[selected];
     const word = barkeepWord(state, hero);
-    const next = JSON.stringify([questLogKey(state, hero), riftRuleOn(new Date()).id, part, word && !isSetAside(word.id) ? word.id : null,
+    if (view && !regionOpen(hero, view)) view = null;
+    const next = JSON.stringify([questLogKey(state, hero), riftRuleOn(new Date()).id, part, word && !isSetAside(word.id) ? word.id : null, view, picked,
+      hero.streak?.n, hero.streak?.charm, hero.streak?.best, hero.explore, hero.found, hero.renown, hero.placeJobs,
       hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.returning, hero.focus, selected, hero.dungeonClears, hero.feats.length,
       qp?.done, qp?.step, qp?.odd, qp?.started, qp?.job?.title, qp?.errand?.id, hero.delve?.room, hero.delve?.rooms, hero.rift?.floor, hero.stats.riftBest,
       hero.currentTask?.kind, hero.currentTask?.to, hero.knockedOutUntil != null,
@@ -485,18 +568,67 @@ export function mountMap(root, app) {
     ]);
     if (next === key) return;
     key = next;
-    svgNow = draw(hero);
+    const road = draw(hero); // drawn always: the walker measures its road
     walker.classList.remove('placed');
-    frameNow = el('div', { className: 'map-frame' }, svgNow, walker);
+    if (view) {
+      svgNow = drawCloseup(hero, view, picked, (what) => { picked = picked === what ? null : what; app.changed(); });
+      const share = exploredShare(hero, view);
+      const meter = el('i');
+      meter.style.width = `${Math.floor(share * 100)}%`;
+      frameNow = el('div', { className: 'map-frame closeup-frame' }, svgNow, walker,
+        el('div', { className: 'cu-bar' },
+          el('button', { type: 'button', className: 'cu-back', onclick: () => { view = null; picked = null; app.changed(); } }, icon('back'), el('span', { textContent: 'The road' })),
+          el('div', { className: 'cu-title' }, el('strong', { textContent: REGIONS[REGION_INDEX[view]].name }), el('span', { textContent: `${foundCount(hero, view)} of ${PLACES[view].length} places found` })),
+          el('div', { className: 'cu-explored' }, el('span', { textContent: `${Math.floor(share * 100)}% explored` }), el('div', { className: 'cu-meter' }, meter))));
+    } else {
+      svgNow = road;
+      frameNow = el('div', { className: 'map-frame' }, svgNow, walker, el('span', { className: 'map-hint', textContent: 'Tap a region to see it close up' }));
+    }
     cardNow = details(state, hero);
     root.replaceChildren(...[
       ...head(state, hero),
       barkeep(state, hero),
       frameNow,
+      view ? placeCard(state, hero) : null,
       orders(hero),
       cardNow,
       ...sheet.nodes].filter(Boolean));
     if (scrollToCard) { scrollToCard = false; requestAnimationFrame(() => cardNow?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+    if (scrollToMap) { scrollToMap = false; requestAnimationFrame(() => frameNow?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+  }
+
+  // Under a close-up: the place or landmark picked on it.
+  function placeCard(state, hero) {
+    if (!picked) return null;
+    const region = view;
+    const here = region === hero.region;
+    const p = PLACE_BY_ID[picked];
+    if (p) {
+      const waiting = (hero.placeJobs ?? []).includes(p.id);
+      const done = (p.kind === 'job' || p.kind === 'den') && !waiting;
+      const kids = [
+        el('span', { className: 'pc-badge' }, icon(PLACE_ICON[p.kind])),
+        el('p', { className: 'pc-kind', textContent: `Found: ${placeKindName(p).toLowerCase()}` }),
+        el('h3', { textContent: p.name }),
+        el('p', { className: 'pc-text', textContent: p.seen }),
+        el('p', { className: 'pc-gives' }, icon('star'), el('span', { textContent: done ? `${p.job.title}: done.` : placeGives(p, region, hero.name) })),
+      ];
+      if (waiting && here && hero.focus !== 'quest') kids.push(el('div', { className: 'pc-acts' }, el('button', { type: 'button', className: 'btn primary', textContent: 'Take the job', onclick: () => { setFocus(hero, 'quest'); app.changed(); } })));
+      else if (waiting) kids.push(el('p', { className: 'hint pc-note', textContent: here ? 'Next on the quest board.' : `Waiting on the quest board in ${REGIONS[REGION_INDEX[region]].name}.` }));
+      const c = el('section', { className: 'place-card' }, ...kids);
+      c.style.setProperty('--region', REGION_COLORS[region]);
+      return c;
+    }
+    const d = picked === 'dungeon' ? DUNGEONS[region] : SITES[region].find((s) => s.id === picked);
+    if (!d) return null;
+    const c = el('section', { className: 'place-card' },
+      el('span', { className: 'pc-badge' }, icon(d.site ? 'flag' : 'door')),
+      el('p', { className: 'pc-kind', textContent: d.site ? `Lesser delve, level ${d.level}` : `Dungeon, level ${d.level}` }),
+      el('h3', { textContent: d.name }),
+      el('p', { className: 'pc-text', textContent: d.about }),
+      el('div', { className: 'pc-acts' }, el('button', { type: 'button', className: 'btn', textContent: 'See it under Places', onclick: () => { selected = region; part = 'places'; scrollToCard = true; app.changed(); } })));
+    c.style.setProperty('--region', REGION_COLORS[region]);
+    return c;
   }
 
   // The quest log opens a region's card on the map, at the part that shows the entry.
@@ -513,12 +645,15 @@ export function mountMap(root, app) {
   // region's dot, so its number still shows.
   function placeWalker(hero) {
     const t = hero.currentTask;
-    walker.hidden = !svgNow || root.hidden;
+    const travelling = t && (t.kind === 'travel' || t.kind === 'return' || t.kind === 'tavern');
+    walker.hidden = !svgNow || root.hidden || (view && (view !== hero.region || travelling));
     if (walker.hidden) return;
     let pt;
+    let [w, h] = [340, 400];
+    if (view) { pt = frontier(hero, view); [w, h] = [CU_W, CU_H]; }
     let facing = 'down';
     let still = true;
-    if (t && (t.kind === 'travel' || t.kind === 'return')) {
+    if (pt) { /* placed on the close-up above */ } else if (t && (t.kind === 'travel' || t.kind === 'return')) {
       const from = t.kind === 'return' ? REGION_INDEX[hero.region] : hero.returning ? 0 : REGION_INDEX[hero.region];
       const to = t.kind === 'return' ? 0 : REGION_INDEX[t.to];
       const share = Math.min(1, (t.elapsed + 1) / t.duration); // a second ahead; the CSS eases the rest
@@ -548,8 +683,8 @@ export function mountMap(root, app) {
     const box = svgNow.getBoundingClientRect();
     const frame = frameNow.getBoundingClientRect();
     if (!box.width) return;
-    walker.style.left = `${box.left - frame.left + (pt.x / 340) * box.width}px`;
-    walker.style.top = `${box.top - frame.top + (pt.y / 400) * box.height}px`;
+    walker.style.left = `${box.left - frame.left + (pt.x / w) * box.width}px`;
+    walker.style.top = `${box.top - frame.top + (pt.y / h) * box.height}px`;
     walker.classList.toggle('walking', !still);
     // The first placing after the map is drawn jumps straight there; after that it eases.
     if (!walker.classList.contains('placed')) requestAnimationFrame(() => walker.classList.add('placed'));

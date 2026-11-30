@@ -6,6 +6,9 @@
 import { MONSTERS, COMMON_COUNT } from './monsters.js';
 import { RARE_LIST } from './rares.js';
 import { SITE_LIST } from './sites.js';
+import { REGIONS } from './regions.js';
+import { PLACE_LIST, RENOWN_RANKS } from './places.js';
+import { renownRank } from '../js/explore.js';
 
 const all = (hero) => Object.values(hero.gear).filter(Boolean);
 const COMMON = Object.values(MONSTERS).flat();
@@ -51,5 +54,9 @@ export const DEEDS = [
   { id: 'bounties', name: 'Paid on Completion', about: 'Finish 10 bounties from the notice board.', title: 'the Bounty-Taker', test: (h) => (h.stats.bounties ?? 0) >= 10 },
   { id: 'obliging', name: 'A Friend of the Family', about: 'See a regular client\'s story through to the end.', title: 'the Obliging', test: (h) => (h.stats.regulars ?? 0) >= 1 },
   { id: 'timely', name: 'On the Spot', about: 'Run 10 errands for the day\'s happenings.', title: 'the Timely', test: (h) => (h.stats.errands ?? 0) >= 10 },
+  { id: 'cartographer', name: 'Every Corner', about: `Find every place on the road while exploring, all ${PLACE_LIST.length}.`, title: 'the Cartographer', test: (h) => (h.stats.places ?? 0) >= PLACE_LIST.length },
+  { id: 'unstoppable', name: 'Unstoppable', about: 'Keep a streak going for 100 rolls.', title: 'the Unstoppable', test: (h) => (h.stats.bestStreak ?? 0) >= 100 },
+  // The highest renown in a region: its last rank's name is the title.
+  ...REGIONS.map((r) => ({ id: `renown_${r.id}`, name: `Renowned in ${r.name}`, about: `Reach the highest renown in ${r.name}.`, title: RENOWN_RANKS[r.id][4], test: (h) => renownRank(h, r.id) >= 5 })),
 ];
 export const DEED_BY_ID = Object.fromEntries(DEEDS.map((d) => [d.id, d]));

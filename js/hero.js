@@ -15,7 +15,7 @@ export const CHRONICLE_MAX = 200;
 // Highlights (level-ups, dungeons, finished quests, knockouts, Very Rare and Legendary gear) are
 // trimmed last, so up to KEPT_MAX of them outlive the ordinary lines of a busy day.
 export const KEPT_MAX = 60;
-const KEPT_KINDS = new Set(['sitecleared', 'bounty', 'regular', 'deed', 'festival', 'levelup', 'milestone', 'paragon', 'feat', 'knockout', 'boss', 'cleared', 'chapter', 'unlock', 'trophy', 'questdone']);
+const KEPT_KINDS = new Set(['sitecleared', 'bounty', 'regular', 'deed', 'festival', 'levelup', 'milestone', 'paragon', 'feat', 'knockout', 'boss', 'cleared', 'chapter', 'unlock', 'trophy', 'questdone', 'renown']);
 export const isHighlight = (line) => KEPT_KINDS.has(line.k) || (line.k === 'upgrade' && line.tier >= 3) || (line.k === 'mastery' && line.rank >= 3);
 
 export const activeHero = (state) => state.heroes.find((h) => h.id === state.activeHeroId) ?? null;
@@ -98,7 +98,7 @@ export const GROWTH_FIELDS = () => ({ abilityPoints: 0, raised: {}, cooldowns: {
 // Ability points a hero of this level has been granted in all.
 export const abilityPointsBy = (level) => ABILITY_POINTS * ABILITY_LEVELS.filter((l) => l <= level).length;
 
-export const STATS = { knockouts: 0, mostEmbarrassingDefeat: null, natural20s: 0, natural1s: 0, tasks: 0, quests: 0, oddJobs: 0, dungeonRuns: 0, dungeonClears: 0, itemsFound: 0, upgrades: 0, soldFor: 0, riftRuns: 0, riftFloors: 0, riftBest: 0, choices: 0, choicesAlone: 0, bought: 0, festivals: 0, rares: 0, authorities: 0, siteRuns: 0, siteClears: 0, bounties: 0, errands: 0, regulars: 0, forged: 0, enchanted: 0, mentorWords: 0 };
+export const STATS = { knockouts: 0, mostEmbarrassingDefeat: null, natural20s: 0, natural1s: 0, tasks: 0, quests: 0, oddJobs: 0, dungeonRuns: 0, dungeonClears: 0, itemsFound: 0, upgrades: 0, soldFor: 0, riftRuns: 0, riftFloors: 0, riftBest: 0, choices: 0, choicesAlone: 0, bought: 0, festivals: 0, rares: 0, authorities: 0, siteRuns: 0, siteClears: 0, bounties: 0, errands: 0, regulars: 0, forged: 0, enchanted: 0, mentorWords: 0, bestStreak: 0, places: 0, placeJobs: 0 };
 // What Phase 6 keeps on a hero.
 //   rift           the Planar Rifts run in progress: { floor }, or null
 //   paragon        Paragon ranks already announced in the Chronicle (titles only)
@@ -134,6 +134,9 @@ export const EXPLORE_FIELDS = () => ({ site: null, siteClears: {}, bounty: null,
 //   wisp          the colour chosen for the level 15 wisp (an id from WISP_CHOICES), or null for the class's own
 //   fired         how many times each signature move has fired, by skill id (kept through a respec)
 export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {} }, enchants: {}, mentor: null, mentorDay: null, mentorRescue: null, riftBests: {}, wisp: null, fired: {} });
+// What the streak, exploring, and renown keep on a hero (js/streak.js, js/explore.js): the streak { n, best,
+// charm }, points explored and renown by region, places found by region (a count), and found jobs not yet done.
+export const WORLD_FIELDS = () => ({ streak: { n: 0, best: 0, charm: false }, explore: {}, renown: {}, found: {}, placeJobs: [] });
 
 // The career, for the Stats tab's charts. `noteCareer` is called by `advance` after every task, so each day
 // keeps how it ended; `noteLevel` when a level is reached.
@@ -180,6 +183,7 @@ export function createHero(state, { name, race, cls, appearance, baseScores }) {
     ...ROAD_FIELDS(),
     ...EXPLORE_FIELDS(),
     ...LATE_FIELDS(),
+    ...WORLD_FIELDS(),
     bestiary: {},
     feats: [],
     stats: { ...STATS },

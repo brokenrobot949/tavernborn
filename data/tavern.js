@@ -168,6 +168,11 @@ export const SIGN = {
     { id: 'crown', name: 'Crown' }, { id: 'horse', name: 'Horse' }, { id: 'lute', name: 'Lute' },
     { id: 'star', name: 'Star' }, { id: 'lantern', name: 'Lantern' }, { id: 'trophy', name: 'Cup' }, { id: 'skull', name: 'Skull' },
     { id: 'medal', name: 'Medal', paragon: 1 }, { id: 'frame', name: 'A portrait, badly painted', paragon: 7 },
+    // From renown rank 4 in a region (data/places.js, RENOWN_EMBLEMS): kept by the tavern.
+    { id: 'sheaf', name: 'Wheatsheaf', renown: 'mugwick' }, { id: 'oakleaf', name: 'Oak leaf', renown: 'mumblewood' },
+    { id: 'anchor', name: 'Anchor', renown: 'saltmarrow' }, { id: 'peak', name: 'Mountain', renown: 'peaks' },
+    { id: 'bulrush', name: 'Bulrush', renown: 'gloamfen' }, { id: 'scarab', name: 'Scarab', renown: 'cinder' },
+    { id: 'mushroom', name: 'Mushroom', renown: 'underdeep' }, { id: 'wyrm', name: 'Dragon', renown: 'wyrmspire' },
   ],
   // The small line under the name.
   mottos: [

@@ -183,7 +183,9 @@ export const tavernParagon = (state) => Math.max(0, ...state.heroes.map((h) => h
 export const keepsakesBetween = (from, to) => PARAGON_KEEPSAKES.filter((k) => k.rank > from && k.rank <= to);
 export const unlockedAt = (state, rank) => tavernParagon(state) >= rank;
 // A sign choice (a board, letters, an emblem, or a motto) that waits on a Paragon rank, and whether it is open.
-export const signOpen = (state, choice, motto = null) => unlockedAt(state, motto != null ? SIGN.mottoParagon?.[motto] ?? 0 : choice?.paragon ?? 0);
+// An emblem from renown (rank 4 in its region, by any hero of the tavern) waits on that instead.
+export const signOpen = (state, choice, motto = null) => (choice?.renown ? (state.tavern.emblems ?? []).includes(choice.renown)
+  : unlockedAt(state, motto != null ? SIGN.mottoParagon?.[motto] ?? 0 : choice?.paragon ?? 0));
 
 // The wisp's colour: the class's own, or the one chosen once that keepsake is open (rank 3).
 export const WISP_RANK = 3;

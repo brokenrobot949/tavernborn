@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // Data files that hold player-facing text. Sprite layers, credits, and items are generated or art.
-const DATA = ['chronicle', 'monsters', 'quests', 'dungeons', 'story', 'regions', 'races', 'classes', 'names', 'loot', 'tavern', 'skills-fighter', 'skills-wizard', 'skills-rogue', 'skills-cleric', 'skills-barbarian', 'skills-ranger', 'road', 'market', 'deeds', 'rares', 'sites', 'board'];
+const DATA = ['chronicle', 'monsters', 'quests', 'dungeons', 'story', 'regions', 'races', 'classes', 'names', 'loot', 'tavern', 'skills-fighter', 'skills-wizard', 'skills-rogue', 'skills-cleric', 'skills-barbarian', 'skills-ranger', 'road', 'market', 'deeds', 'rares', 'sites', 'board', 'places'];
 // Keys whose values are code, not text.
 const NOT_TEXT = new Set(['id', 'def', 'color', 'type', 'source', 'scope', 'on', 'kind', 'cls', 'slot', 'main', 'priority', 'check_', 'body', 'head', 'hair', 'beard', 'skin', 'skins', 'builds', 'extras', 'region', 'requires', 'attack', 'icon', 'legend', 'tone']);
 // Keys whose text is a task-bar line (shown in one or two lines on a phone).
@@ -25,7 +25,7 @@ const TASK_KEYS = new Set(['tasks', 'roomTasks', 'TAVERN_TASKS', 'TRAVEL_TASKS',
 // Keys whose text is a full sentence in the Chronicle or the Bestiary.
 const SENTENCE_KEYS = new Set(['hit', 'miss', 'crit', 'fumble', 'ko', 'about', 'learn', 'fire', 'done', 'win', 'enter', 'chosen', 'flavor', 'arrive', 'bought']);
 // Placeholders the game fills in.
-const FILLED = new Set(['count', 'tavern', 'deed', 'when', 'name', 'level', 'cost', 'points', 'monster', 'place', 'dungeon', 'quest', 'breath', 'notice', 'item', 'old', 'gold', 'slot', 'flavor', 'title', 'rank', 'floor', 'worst', 'weapon', 'trophy', 'done', 'does', 'he', 'she', 'mentor', 'what', 'enchant', 'times', 'rule', 'skill', 'ranks']);
+const FILLED = new Set(['count', 'tavern', 'deed', 'when', 'name', 'level', 'cost', 'points', 'monster', 'place', 'dungeon', 'quest', 'breath', 'notice', 'item', 'old', 'gold', 'slot', 'flavor', 'title', 'rank', 'floor', 'worst', 'weapon', 'trophy', 'done', 'does', 'he', 'she', 'mentor', 'what', 'enchant', 'times', 'rule', 'skill', 'ranks', 'boon', 'hours', 'beast', 'regular', 'emblem', 'gives', 'tier', 'blame']);
 
 const BANNED = [
   /!/, /\p{Extended_Pictographic}/u,

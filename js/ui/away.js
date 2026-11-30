@@ -1,5 +1,7 @@
 // The "While you were away" card, built from the events `advance` returned for the gap.
 
+import { PLACE_BY_ID, RENOWN_RANKS } from '../../data/places.js';
+import { tierName } from '../streak.js';
 import { REGION_BY_ID } from '../../data/regions.js';
 import { DUNGEONS } from '../../data/dungeons.js';
 import { foeName } from '../tasks.js';
@@ -47,6 +49,11 @@ export function showAway(root, { seconds, summary: s, hero }) {
     s.mastery ? item('Mastery ranks earned', num(s.mastery)) : null,
     s.sites.length ? item('Lesser delves cleared', `${s.sites.length} (${[...new Set(s.sites)].map((id) => SITE_BY_ID[id]?.name).filter(Boolean).join(', ')})`) : null,
     s.bounties ? item('Bounties done', num(s.bounties)) : null,
+    s.places.length ? item('Places found exploring', `${s.places.length} (${s.places.map((id) => PLACE_BY_ID[id]?.name).filter(Boolean).join(', ')})`) : null,
+    s.mapped.length ? item('Mapped from end to end', s.mapped.map((id) => REGION_BY_ID[id]?.name).filter(Boolean).join(', ')) : null,
+    s.placeJobs.length ? item('Found jobs done', s.placeJobs.join(', ')) : null,
+    s.renown.length ? item('Renown', s.renown.map((r) => `${RENOWN_RANKS[r.region][r.rank - 1]} (${REGION_BY_ID[r.region].name})`).join(', ')) : null,
+    item('Streak', `${num(hero.streak?.n ?? 0)} rolls now${s.streakTop ? `; reached ${tierName(s.streakTop)}` : ''}${s.streakEnded ? `; one of ${num(s.streakEnded)} ended` : ''}`),
     hero.bounty ? item('Bounty in hand', `${hero.bounty.title}, ${Math.min(hero.bounty.have, hero.bounty.need)} of ${hero.bounty.need}`) : null,
     s.riftFloors ? item('Rift floors cleared', `${num(s.riftFloors)} (deepest ever: floor ${hero.stats.riftBest})`) : null,
     s.paragon.length ? item('Paragon', `Rank ${Math.max(...s.paragon)}`) : null,

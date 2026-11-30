@@ -65,6 +65,13 @@ import { goldUnit, MENTOR } from '../js/rules.js';
 import { chooseMentor, mentorRescue, tavernParagon, unlockedAt, chooseWisp, signOpen } from '../js/tavern.js';
 import { riftRuleOn, RIFT_RULES } from '../js/rifts.js';
 import { WISP_CHOICES, SIGN } from '../data/tavern.js';
+import { noteRoll, streakKnocked, streakMods, streakTier, streakFinds } from '../js/streak.js';
+import { exploreTotal, renownAt, renownRank, exploredShare, foundCount, regionMods, merchantShare, regularBeat } from '../js/explore.js';
+import { PLACES, PLACE_LIST, SECOND_REGULARS } from '../data/places.js';
+import { STREAK, EXPLORE, RENOWN } from '../js/rules.js';
+import { warePrice } from '../js/road.js';
+import { WARES } from '../data/market.js';
+import { checkDeeds as checkDeedsFor } from '../js/deeds.js';
 const num = (n) => Math.round(n).toLocaleString('en-US');
 
 let failed = 0;
@@ -1196,8 +1203,10 @@ console.log('\nRound five: rare monsters, lesser delves, the notice board, happe
   gh.questProgress.mugwick = { done: 6, step: 0, started: false, odd: 0, job: null };
   const ge = advance(reg, 60 * HOUR);
   const regJobs = ge.filter((e) => e.type === 'questdone' && e.regular);
-  ok(regJobs.length === 4 && regJobs.every((e, i) => e.quest === REGULARS.mugwick.beats[i].job) && ge.filter((e) => e.type === 'regular').length === 1 && gh.stats.regulars === 1 && gh.questProgress.mugwick.reg === 4,
-    `every fourth odd job is for the regular until her story is told, and then she sends a gift (${regJobs.length} jobs for Widow Pelk in ${gh.stats.oddJobs})`);
+  // With renown rank 3 in the Vale (which sixty hours there earns), a second regular follows the first.
+  const both = [...REGULARS.mugwick.beats, ...SECOND_REGULARS.mugwick.beats];
+  ok(renownRank(gh, 'mugwick') >= 3 && regJobs.length === 8 && regJobs.every((e, i) => e.quest === both[i].job) && ge.filter((e) => e.type === 'regular').length === 2 && gh.stats.regulars === 2 && gh.questProgress.mugwick.reg === 8,
+    `every fourth odd job is for the regular until her story is told, and then she sends a gift; with renown, a second regular follows (${regJobs.length} jobs for Widow Pelk and Mr Bunce in ${gh.stats.oddJobs})`);
 
   // Happenings follow the calendar.
   const d1 = new Date(2026, 10, 16), d2 = new Date(2026, 10, 17);
@@ -1441,6 +1450,82 @@ console.log('\nAfter round five: career, smith, mentors, the Rifts\' rules, keep
   const half = (m15.xp - xpForLevel(15)) / (xpForLevel(16) - xpForLevel(15));
   ok(seven.version === SAVE_VERSION && m15.level === 15 && Math.abs(half - 0.5) < 0.01, `a version 6 hero halfway through level 15 is still halfway through it (${(100 * half).toFixed(1)}%)`);
   ok(m20.level === MAX_LEVEL && m20.xp - xpForLevel(MAX_LEVEL) === paragonXpFor(3) + 5 && paragonRankFor(m20.xp - xpForLevel(MAX_LEVEL)) === 3, 'a level 20 hero keeps every point of XP past level 20, and their Paragon rank');
+}
+
+// ---------- After the Quests tab was tidied: the streak, exploring, and renown ----------
+console.log('\nThe streak, exploring, and renown:');
+{
+  // The streak, roll by roll.
+  const ss = placed(801, 'fighter', 'human', 5, 'mumblewood', 'roam');
+  const sh = ss.heroes[0];
+  const ev = [];
+  const r = (outcome) => noteRoll(ss, sh, { outcome }, ev);
+  for (let i = 0; i < 9; i++) r('hit');
+  ok(sh.streak.n === 9 && streakTier(sh.streak.n) === 0 && !streakMods(sh), 'nine rolls make no tier yet');
+  r('miss');
+  ok(sh.streak.n === 10 && streakTier(10) === 1 && streakMods(sh).gold === STREAK.gold[1], 'a failed roll still counts, and the tenth reaches Warmed up (+5% gold)');
+  r('fumble');
+  ok(sh.streak.n === 0 && sh.streak.best === 10 && sh.stats.bestStreak === 10, 'a natural 1 ends it; the best is kept');
+  r('crit');
+  ok(sh.streak.charm && sh.streak.n === 1, 'a critical gives a lucky charm');
+  for (let i = 0; i < 30; i++) r('hit');
+  r('fumble');
+  ok(!sh.streak.charm && sh.streak.n === 32 && ev.some((e) => e.type === 'streak' && e.saved === 31), 'the charm takes the next natural 1 instead of the streak, with a Chronicle line');
+  r('fumble');
+  ok(sh.streak.n === 0 && ev.some((e) => e.type === 'streak' && e.ended === 32), 'without a charm the next natural 1 ends it, with a line');
+  for (let i = 0; i < 60; i++) r('hit');
+  ok(ev.filter((e) => e.type === 'streak' && e.tier).map((e) => e.tier).join() === '3' && streakFinds(sh) === STREAK.finds[3] && streakMods(sh).xp === STREAK.xp[3], 'reaching Hot streak writes a line (the lower tiers do not); it adds XP and gear finds');
+  streakKnocked(sh, ev);
+  ok(sh.streak.n === 0, 'a knockout ends it too');
+  const sa = placed(802, 'rogue', 'elf', 8, 'peaks', 'quest');
+  const ah = sa.heroes[0];
+  const ae = advance(sa, 6 * HOUR);
+  const fumbles = ae.filter((e) => e.type === 'task' && e.outcome === 'fumble').length;
+  ok(ah.streak.best > 0 && ah.stats.bestStreak === ah.streak.best && fumbles > 0, `the streak runs through the real advance, across quests (best ${ah.streak.best}, ${fumbles} natural 1s in six hours)`);
+
+  // Exploring, scaled to each region's usual stay.
+  ok(REGIONS.every((r, i) => exploreTotal(r.id) > 0 && renownAt(r.id).every((n, k, a) => k === 0 || n > a[k - 1]) && (i === 0 || i === 7 || exploreTotal(r.id) > exploreTotal(REGIONS[i - 1].id))), `every region holds points and five rising ranks, more the further up the road: the Vale ${exploreTotal('mugwick')}, the Wastes ${num(exploreTotal('cinder'))}; the Wastes' top renown ${num(renownAt('cinder')[4])}`);
+  ok(PLACE_LIST.length === 64 && Object.values(PLACES).every((l) => l.length === EXPLORE.at.length && new Set(l.map((p) => p.kind)).size === 8), 'eight places in every region, one of each kind');
+  ok(PLACE_LIST.filter((p) => p.job).every((p) => p.job.steps.length >= 3 && p.job.steps.every((t) => t.length <= 70) && p.job.done && p.job.notice), 'every found job has its steps, notice, and closing line');
+  const xs = placed(803, 'wizard', 'goblin', 2, 'mugwick', 'roam');
+  const xh = xs.heroes[0];
+  const xe = advance(xs, 3 * HOUR);
+  const found = xe.filter((e) => e.type === 'place');
+  ok(exploredShare(xh, 'mugwick') === 1 && foundCount(xh, 'mugwick') === 8 && found.map((e) => e.place).join() === PLACES.mugwick.map((p) => p.id).join() && xe.filter((e) => e.type === 'mapped').length === 1,
+    `roaming the Vale explores it: all eight places found in order, and one line when it is mapped (${xh.stats.tasks} tasks)`);
+  ok(found.find((e) => e.place === 'dropped_purse').gold > 0 && found.every((e) => e.text.includes(xh.name)), 'a cache pays a purse; every find writes a line with the hero in it');
+  ok(xh.placeJobs.length === 2 && xh.placeJobs.every((id) => ['scarecrow', 'rat_granary'].includes(id)), 'a job and a den wait on the quest board');
+  const rm = regionMods(xh);
+  ok(rm && rm.rest === EXPLORE.lasting && rm.potion === EXPLORE.lasting && rm.rooms === EXPLORE.shortcut, 'a place to rest and a shortcut change the numbers while the hero is there');
+  xh.region = 'mumblewood';
+  ok(!regionMods(xh) || (!regionMods(xh).rest && !regionMods(xh).rooms), 'and not in another region');
+  xh.region = 'mugwick';
+  setFocus(xh, 'quest');
+  const je = advance(xs, 4 * HOUR);
+  const placeDone = je.filter((e) => e.type === 'questdone' && e.place);
+  ok(placeDone.length === 2 && xh.placeJobs.length === 0 && xh.stats.placeJobs === 2 && summarize(je).placeJobs.length === 2, 'the found jobs are done from the quest board, and counted apart from odd jobs');
+  ok(lootOf(je).filter((e) => e.source === 'chest' || e.source === 'boss').length >= 2, 'each pays a piece of gear (a den pays like a boss)');
+
+  // Renown.
+  ok(renownRank(xh, 'mugwick') >= 4 && xs.tavern.emblems.includes('mugwick') && signOpen(xs, SIGN.emblems.find((e) => e.id === 'sheaf')) && !signOpen(xs, SIGN.emblems.find((e) => e.id === 'scarab')),
+    `renown in the Vale (rank ${renownRank(xh, 'mugwick')}, ${xh.renown.mugwick}) opens its emblem for the sign, and only its own`);
+  ok(merchantShare(xh) === 1 - RENOWN.merchant && warePrice(xh, WARES[0]) < warePrice({ ...xh, renown: {} }, WARES[0]), 'renown makes the travelling merchant cheaper while the hero is there');
+  ok(regularBeat(xh, 'mugwick', 4)?.who.id === SECOND_REGULARS.mugwick.id && !regularBeat({ ...xh, renown: {} }, 'mugwick', 4), 'renown rank 3 brings a second regular after the first');
+  xh.renown.mugwick = renownAt('mugwick')[4];
+  checkDeedsFor(xh);
+  ok(renownRank(xh, 'mugwick') === 5 && xh.deeds.includes('renown_mugwick') && regionMods(xh).gold === RENOWN.gold, 'the highest rank is a deed with a title, and more gold there for good');
+
+  // The save string.
+  const back = importSave(exportSave(xs));
+  const bh = back.heroes[0];
+  ok(JSON.stringify([bh.streak, bh.explore, bh.renown, bh.found, bh.placeJobs, back.tavern.emblems]) === JSON.stringify([xh.streak, xh.explore, xh.renown, xh.found, xh.placeJobs, xs.tavern.emblems]), 'the streak, exploring, renown, and the sign\'s emblems travel in the save string');
+  const bad = JSON.parse(JSON.stringify(xs));
+  Object.assign(bad.heroes[0], { streak: 'hot', explore: { mugwick: 1e9, nowhere: 5 }, renown: { mugwick: -4 }, found: { mugwick: 99 }, placeJobs: ['nope', 'old_windmill', 'scarecrow'] });
+  bad.tavern.emblems = ['mugwick', 'atlantis'];
+  const mended = migrate(bad);
+  const mh = mended.heroes[0];
+  ok(mh.streak.n === 0 && mh.explore.mugwick === exploreTotal('mugwick') && !mh.explore.nowhere && !mh.renown.mugwick && mh.found.mugwick === 8 && mh.placeJobs.join() === 'scarecrow' && mended.tavern.emblems.join() === 'mugwick',
+    'unreadable streaks, points, places, and jobs are mended or dropped');
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed.');

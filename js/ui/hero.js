@@ -26,6 +26,7 @@ import { CHOICE_BY_ID } from '../../data/road.js';
 import { BOON_TEXT } from '../../data/market.js';
 import { answerChoice, optionCost, canAfford, festivalOn } from '../road.js';
 import { activeBoons } from '../boons.js';
+import { streakTier, tierName } from '../streak.js';
 import { titled } from '../deeds.js';
 
 const STAGE_H = 70; // sprite pixels; the scene is this tall times 4
@@ -110,6 +111,7 @@ const LINE_LOOK = {
   choice: ['road', 'signpost'], deed: ['grow', 'medal'], festival: ['tavern', 'lantern'],
   mentor: ['tavern', 'people'], smith: ['tavern', 'hammer'],
   rare: ['crit', 'eye'], mastery: ['skill', 'book'], sitecleared: ['dungeon', 'flag'], bounty: ['quest', 'board'], regular: ['quest', 'heart'], happening: ['road', 'star'],
+  place: ['road', 'compass'], renown: ['grow', 'medal'], streak: ['crit', 'flame'],
 };
 const lookOf = (line) => LINE_LOOK[line.k] ?? ['plain', 'd20'];
 
@@ -420,7 +422,7 @@ export function mountHero(root, app) {
     const rested = restedOf(hero);
     const news = happeningIn(hero.region, new Date());
     const bounty = hero.bounty;
-    const bKey = boons.map((b) => b.id + Math.ceil((b.until - hero.age) / 60)).join() + (hero.supplies?.potions ?? 0) + '/' + Math.ceil(rested / 60) + '/' + (news?.id ?? '') + '/' + (bounty ? bounty.title + bounty.have : '');
+    const bKey = boons.map((b) => b.id + Math.ceil((b.until - hero.age) / 60)).join() + (hero.supplies?.potions ?? 0) + '/' + Math.ceil(rested / 60) + '/' + (news?.id ?? '') + '/' + (bounty ? bounty.title + bounty.have : '') + '/' + (hero.streak?.n ?? 0) + (hero.streak?.charm ? 'c' : '');
     if (bKey !== boonKey) {
       boonKey = bKey;
       const until = (b) => { const s = b.until - hero.age; return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.ceil(s / 60)} min`; };
@@ -429,6 +431,12 @@ export function mountHero(root, app) {
         el('span', { textContent: `${BOON_TEXT[b.id].title}: ${BOON_TEXT[b.id].does}, ${until(b)}` })));
       if (rested > 0) chips.unshift(el('span', { className: 'boon rested-chip' }, icon('bed'), el('span', { textContent: `Well Rested: +${Math.round(REST.xp * 100)}% XP, ${until({ until: hero.age + rested })}` })));
       if (hero.supplies?.potions) chips.push(el('span', { className: 'boon' }, icon('potion'), el('span', { textContent: `${hero.supplies.potions} spare potions for the next dungeon or Rifts run` })));
+      const st = hero.streak;
+      if (st?.n > 0) {
+        const t = streakTier(st.n);
+        chips.unshift(el('span', { className: 'boon streak-chip' + (t ? ' hot' : ''), title: 'Rolls since the last natural 1. A natural 20 gives a lucky charm.' }, icon('flame'),
+          el('span', { textContent: `Streak ${st.n.toLocaleString('en-GB')}${t ? `, ${tierName(t)}` : ''}${st.charm ? ', charm held' : ''}` })));
+      }
       if (news) chips.push(el('span', { className: 'boon news-chip', title: news.text }, icon('star'), el('span', { textContent: `Today in ${REGION_BY_ID[hero.region].name}: ${news.name}` })));
       if (bounty) chips.push(el('span', { className: 'boon bounty-chip', title: bounty.about }, icon('board'), el('span', { textContent: `Bounty: ${bounty.title}, ${Math.min(bounty.have, bounty.need)} of ${bounty.need}` })));
       boonRow.replaceChildren(...chips);

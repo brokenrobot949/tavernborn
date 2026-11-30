@@ -360,3 +360,37 @@ export const enchantPrice = (level) => goldUnit(level) * SMITH.enchantUnits;
 // days (24 hours adventuring) the mentor sends word, with a boon of their class's kind for `hours`; and the
 // first knockout of each such day is over in `rescue` of the usual time.
 export const MENTOR = { hours: 4, rescue: 0.5 };
+
+// ----- after the Quests tab was tidied: the streak, exploring, and renown (js/streak.js, js/explore.js) -----
+// The streak counts every d20 roll that stands; a natural 1 ends it, a critical gives a lucky charm that takes
+// the next natural 1 instead. Each array is indexed by tier (0 none, 1 Warmed up ... 4 Unstoppable).
+export const STREAK = {
+  tiers: [10, 25, 50, 100],
+  gold: [0, 0.05, 0.1, 0.15, 0.2],
+  xp: [0, 0, 0, 0.05, 0.1],
+  finds: [1, 1, 1.25, 1.5, 2], // gear drop chances from monsters and rooms
+  rare: [1, 1, 1, 1, 2], // rare monsters while roaming
+  noteFrom: 25, // a streak this long or longer is worth a Chronicle line when it ends or is saved
+};
+// Exploring: a roam explores 1 point of a region, a quest step half that. `points` is how many each region
+// holds, set from the simulator so that a hero leaving at the usual time has explored about 85% of it (the
+// early regions are mostly story quests, so they hold few). Places are found as the share passes each of `at`.
+export const EXPLORE = {
+  points: { mugwick: 25, mumblewood: 75, saltmarrow: 1750, peaks: 4000, gloamfen: 7000, cinder: 14000, underdeep: 15000, wyrmspire: 10000 },
+  roam: 1, quest: 0.5,
+  at: [0.05, 0.15, 0.27, 0.4, 0.53, 0.66, 0.8, 0.94],
+  lookout: 0.06, // a lookout clears this share of the region's fog at once
+  rumour: 2, // the elusive beast, more often where a rumour has been found
+  lasting: 0.2, // rests and potions heal this much more
+  shortcut: 1, // rooms fewer in every delve
+  cacheUnits: 2, boonHours: 4, jobUnits: 1, // a cache's purse and a found job's fee, in gold units
+};
+// Renown: `top` is what each region's highest rank needs, set from the simulator so that a hero leaving at the
+// usual time is at rank 3 and near rank 4 (the top two ask for staying on, or coming back). The ranks are
+// those shares of it. What each deed is worth, and what the ranks give.
+export const RENOWN = {
+  top: { mugwick: 600, mumblewood: 900, saltmarrow: 3000, peaks: 6000, gloamfen: 10000, cinder: 20000, underdeep: 21000, wyrmspire: 15000 },
+  ranks: [1 / 15, 3 / 15, 6 / 15, 10 / 15, 1],
+  roam: 1, quest: 2, room: 3, questDone: 15, place: 25, cleared: 40,
+  merchant: 0.1, rare: 1.5, gold: 0.1,
+};

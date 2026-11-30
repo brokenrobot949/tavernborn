@@ -17,6 +17,8 @@ import { happeningsOn, dayOf } from '../world.js';
 import { postingsOn, canTake, takeBounty, bountyReward } from '../board.js';
 import { STORY_QUESTS, MAX_LEVEL } from '../rules.js';
 import { riftRuleOn, RIFT_RULE_BY_ID } from '../rifts.js';
+import { regularBeat } from '../explore.js';
+import { PLACE_BY_ID } from '../../data/places.js';
 import { el, num, confirmBtn } from './dom.js';
 import { icon } from './icons.js';
 import { REGION_COLORS } from './map.js';
@@ -79,10 +81,17 @@ export function questEntries(state, hero, now = new Date()) {
   // The bounty in hand.
   const b = hero.bounty;
   if (b) out.push({ glyph: 'board', kind: 'Bounty', title: b.title, note: `${Math.min(b.have, b.need)} of ${b.need}. ${b.about}`, have: b.have, need: b.need });
-  // The regular here.
-  const reg = REGULARS[here];
-  const regDone = Math.min(qp?.reg ?? 0, reg.beats.length);
-  if (regDone < reg.beats.length) out.push({ glyph: 'heart', kind: 'A regular', title: `${reg.name}: job ${regDone + 1} of ${reg.beats.length}`, note: 'Every fourth odd job on the board here is theirs. After the last, they send a piece of gear.', have: regDone, need: reg.beats.length, region: here, part: 'board' });
+  // Jobs found while exploring, wherever they wait.
+  for (const id of hero.placeJobs ?? []) {
+    const p = PLACE_BY_ID[id];
+    // One left behind in a region the hero has outgrown pays for that region's level: its own board still has it.
+    if (!p || (p.region !== here && REGION_BY_ID[p.region].levels[1] < hero.level - 3)) continue;
+    const inHand = p.region === here && qp?.started && qp?.job?.place === id;
+    out.push({ glyph: p.kind === 'den' ? 'skull' : 'scroll', kind: inHand ? 'Found job, in hand' : 'Found while exploring', title: p.job.title, note: `${p.name}. ${p.region === here ? 'Next on the quest board here.' : `On the quest board in ${REGION_BY_ID[p.region].name}.`} Pays a piece of gear and a purse.`, region: p.region, part: 'board' });
+  }
+  // The regular here: the first, or the second once renown brings them.
+  const rb = regularBeat(hero, here, qp?.reg ?? 0);
+  if (rb) out.push({ glyph: 'heart', kind: rb.who === REGULARS[here] ? 'A regular' : 'A second regular', title: `${rb.who.name}: job ${rb.index + 1} of ${rb.who.beats.length}`, note: 'Every fourth odd job on the board here is theirs. After the last, they send a piece of gear.', have: rb.index, need: rb.who.beats.length, region: here, part: 'board' });
   // The dungeon that opens the road on.
   const next = REGIONS.find((r) => !(hero.dungeonClears[r.id] > 0));
   if (next && regionOpen(hero, next.id)) {
