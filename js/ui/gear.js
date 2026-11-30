@@ -17,7 +17,7 @@ import { RACES, RACE_TRAITS } from '../../data/races.js';
 import { CLASSES } from '../../data/classes.js';
 import { ABILITIES, ABILITY_NAMES, mod } from '../rules.js';
 import { GEAR_SLOTS } from '../../data/loot.js';
-import { describe, describeAll, flavorOf, gearScore, compareStats } from '../loot.js';
+import { describe, describeAll, flavorOf, gearScore, compareStats, pieceLabel, pieceText } from '../loot.js';
 import { LOOT, MASTERY, masteryRank } from '../rules.js';
 import { RARES, RARE_LIST, MASTERY_TEXT } from '../../data/rares.js';
 import { SITES, SITE_LIST } from '../../data/sites.js';
@@ -103,11 +103,11 @@ export function mountGear(root, app) {
       const card = el('li', { className: `slot-card t${item.tier}${item.legend ? ' named' : ''}${isNew ? ' new' : ''}` },
         el('div', { className: 'slot-head' }, el('span', { className: 'slot-icon' }, icon(slot.id)), el('span', { className: 'slot-name', textContent: slot.name }), isNew ? el('span', { className: 'new-chip', textContent: 'New' }) : null),
         el('p', { className: 'slot-item', textContent: item.name }),
-        el('span', { className: 'rarity-chip', textContent: `${tier.name} · Level ${item.level}${item.forge ? ` · Reforged ${['', 'once', 'twice', 'three times'][item.forge]}` : ''}` }),
+        el('span', { className: 'rarity-chip', textContent: `${pieceLabel(item)}${item.forge ? ` · Reforged ${['', 'once', 'twice', 'three times'][item.forge]}` : ''}` }),
         el('p', { className: 'slot-does', textContent: sentence(describe(slot.id, item)) }),
         // A new piece: what it replaced, and each number that changed, as a line of its own.
         isNew ? el('div', { className: 'slot-new' },
-          el('p', { className: 'slot-was', textContent: was ? `Was ${was.name} (${TIERS[was.tier].name}, level ${was.level}).` : 'The slot was empty.' }),
+          el('p', { className: 'slot-was', textContent: was ? `Was ${was.name} (${pieceText(was)}).` : 'The slot was empty.' }),
           changes.length ? el('ul', { className: 'slot-changes' }, ...changes.map((c) => el('li', {},
             `${c.label}: ${c.from} → `, el('strong', { className: c.up ? 'up' : 'down', textContent: c.to })))) : null) : null,
         ench ? el('p', { className: 'slot-ench' }, icon('spark'), el('span', { textContent: `${ENCHANT_TEXT[ench].name}: ${ENCHANT_TEXT[ench].does}.` })) : null,
@@ -145,7 +145,7 @@ export function mountGear(root, app) {
       el('ul', { className: 'slot-grid' }, ...slots),
       key,
       el('details', { className: 'panel how' }, el('summary', { textContent: 'How gear works' }),
-        el('p', { className: 'hint', textContent: 'Gear looks after itself. A piece better than the one worn arrives sealed, in a bundle, a small chest, or a coffer, and waits on the Hero tab to be opened; left alone, the hero opens it after four hours. Everything else is sold on the spot. Better means rarer, or the same rarity at a higher level. Rarity sets the size of a piece\'s bonus and its look on the hero; level adds a little on top. Monsters drop gear rarely and a rare monster always, every finished quest pays one piece, and dungeon bosses drop the best. Now and then a piece goes to the slot that needs it most, and now and then one is a cut above: a rarity step and a level better than where it came from. Each dungeon also has one named Legendary. The gear score adds up everything worn: ten for each step of rarity, a little more for level. The smith at the tavern can reforge a piece, or enchant a slot.' })));
+        el('p', { className: 'hint', textContent: 'Gear looks after itself. A piece better than the one worn arrives sealed, in a bundle, a small chest, or a coffer, and waits on the Hero tab to be opened; left alone, the hero opens it after four hours. Everything else is sold on the spot. Better means rarer, or the same rarity at a higher level or a better grade. Rarity sets the size of a piece\'s bonus and its look on the hero; level adds a little on top. Every piece found has a grade, Worn, Sound, Fine, Superior, or Masterwork: Fine is the piece at its own level, and each grade above or below is worth a quarter of a level, so a Masterwork counts half a level higher and a Worn piece half a level lower. Monsters drop gear rarely and a rare monster always, every finished quest pays one piece, and dungeon bosses drop the best. Now and then a piece goes to the slot that needs it most, and now and then one is a cut above: a rarity step and a level better than where it came from. Each dungeon also has one named Legendary. The gear score adds up everything worn: a hundred for each step of rarity, about fourteen for each level, and about four for each grade. The smith at the tavern can reforge a piece, or enchant a slot.' })));
   }
 
   // ----- ability scores -----

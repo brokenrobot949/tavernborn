@@ -14,7 +14,7 @@
 
 import { PARCEL_KINDS, PARCEL_TEXT, LOOT_LINES } from '../data/loot.js';
 import { PARCEL, sellPrice, pick } from './rules.js';
-import { receive, better, describe, rarityName, flavorOf, SLOT_BY_ID, gearScore, compareStats } from './loot.js';
+import { receive, better, describe, pieceText, flavorOf, SLOT_BY_ID, gearScore, compareStats } from './loot.js';
 import { chronicle, maxHp } from './hero.js';
 import { displayLegend } from './tavern.js';
 
@@ -54,7 +54,7 @@ function sellAside(state, hero, events, slot, item, source) {
   const values = { item: item.name, gold, name: hero.name, flavor: flavorOf(item) };
   const text = shelved ? fill(LOOT_LINES.legendShelved, values) : fill(PARCEL_TEXT.outdone, values);
   events.push({ type: 'loot', at: hero.age, text, slot, tier: item.tier, level: item.level, name: item.name, equipped: false, gold, source, legend: item.legend });
-  chronicle(hero, 'sold', text, { roll: `${rarityName(item)}, level ${item.level}.`, gain: gold ? `+${gold} gp` : undefined, tier: item.tier });
+  chronicle(hero, 'sold', text, { roll: `${pieceText(item)}.`, gain: gold ? `+${gold} gp` : undefined, tier: item.tier });
   return null;
 }
 
@@ -87,7 +87,7 @@ export function handOver(state, hero, events, slot, item, { source, lucky = fals
   const does = describe(slot, item);
   events.push({ type: 'loot', at: hero.age, text, slot, tier: item.tier, level: item.level, name: item.name, equipped: got.equipped, gold: got.gold, source, legend: item.legend, lucky: lucky || undefined, opened: how === 'found' ? undefined : how });
   const luckyNote = lucky ? ' ' + fill(PARCEL_TEXT.lucky, { from: PARCEL_TEXT.from[source] ?? 'it' }) : '';
-  chronicle(hero, got.equipped ? 'upgrade' : 'sold', text, { roll: `${rarityName(item)}, level ${item.level}. ${does[0].toUpperCase() + does.slice(1)}${luckyNote}`, gain: got.gold ? `+${got.gold} gp` : undefined, tier: item.tier });
+  chronicle(hero, got.equipped ? 'upgrade' : 'sold', text, { roll: `${pieceText(item)}. ${does[0].toUpperCase() + does.slice(1)}${luckyNote}`, gain: got.gold ? `+${got.gold} gp` : undefined, tier: item.tier });
   return got;
 }
 

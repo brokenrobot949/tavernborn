@@ -5,7 +5,7 @@
 
 import { TIERS } from '../../data/items.js';
 import { GEAR_SLOTS, PARCEL_KINDS, PARCEL_TEXT } from '../../data/loot.js';
-import { describe, flavorOf } from '../loot.js';
+import { describe, flavorOf, pieceLabel, pieceText } from '../loot.js';
 import { el, num } from './dom.js';
 import { icon } from './icons.js';
 
@@ -21,11 +21,11 @@ function pieceCard(r, i) {
       el('div', {},
         el('p', { className: 'reveal-slot', textContent: `${PARCEL_KINDS[r.kind]?.name ?? 'Find'}: ${SLOT_NAME[r.slot]}` }),
         el('p', { className: 'reveal-name', textContent: r.item.name }))),
-    el('span', { className: 'rarity-chip', textContent: `${tier.name} · Level ${r.item.level}` }),
+    el('span', { className: 'rarity-chip', textContent: pieceLabel(r.item) }),
     r.lucky ? el('p', { className: 'reveal-lucky' }, icon('clover'), el('span', { textContent: PARCEL_TEXT.lucky.replace('{from}', PARCEL_TEXT.from[r.source] ?? 'it') })) : null,
   ];
   if (r.equipped) {
-    kids.push(el('p', { className: 'reveal-was', textContent: r.was ? `Replaces ${r.was.name} (${TIERS[r.was.tier].name}, level ${r.was.level}).` : 'The slot was empty.' }));
+    kids.push(el('p', { className: 'reveal-was', textContent: r.was ? `Replaces ${r.was.name} (${pieceText(r.was)}).` : 'The slot was empty.' }));
     if (r.changes.length) {
       kids.push(el('ul', { className: 'reveal-changes' }, ...r.changes.map((c) => el('li', {},
         el('span', { className: 'rc-label', textContent: c.label }),

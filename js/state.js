@@ -13,7 +13,7 @@ import { SITE_BY_ID } from '../data/sites.js';
 import { BOUNTIES, HAPPENING_BY_ID } from '../data/board.js';
 import { CHOICE_BY_ID } from '../data/road.js';
 import { DEED_BY_ID } from '../data/deeds.js';
-import { BOONS, REST, SMITH, ENCHANTS } from './rules.js';
+import { BOONS, REST, SMITH, ENCHANTS, GRADE } from './rules.js';
 import { startingGear, startingCloak, SLOT_IDS, MAX_TIER } from './loot.js';
 import { LEGENDARIES, PARCEL_KINDS } from '../data/loot.js';
 import { SKILL_BY_ID, BRANCH_BY_ID, soundSkills } from './skills.js';
@@ -83,6 +83,7 @@ function gearFields(h) {
     if (!good) { h.gear[id] = start[id]; continue; }
     const named = typeof it.name === 'string' && it.name;
     h.gear[id] = { tier: it.tier, level: Math.max(1, Math.min(MAX_LEVEL, Math.floor(it.level) || 1)), name: named ? it.name : start[id]?.name ?? 'Unlabelled Piece' };
+    if (Number.isInteger(it.grade) && GRADE.weights[it.grade] != null) h.gear[id].grade = it.grade; // quality grades (after the gear round)
     if (LEGENDARIES[it.legend]?.slot === id) h.gear[id].legend = it.legend;
     const forge = Math.min(SMITH.forgeMax, Math.floor(Number(it.forge) || 0)); // the smith's work (after round five)
     if (forge > 0) h.gear[id].forge = forge;
@@ -210,6 +211,7 @@ function worldFields(h) {
 const cleanItem = (it, slot) => {
   if (!it || typeof it !== 'object' || !Number.isInteger(it.tier) || it.tier < 0 || it.tier > MAX_TIER || typeof it.name !== 'string' || !it.name) return null;
   const out = { tier: it.tier, level: Math.max(1, Math.min(MAX_LEVEL, Math.floor(it.level) || 1)), name: it.name };
+  if (Number.isInteger(it.grade) && GRADE.weights[it.grade] != null) out.grade = it.grade;
   if (LEGENDARIES[it.legend]?.slot === slot) out.legend = it.legend;
   const forge = Math.min(SMITH.forgeMax, Math.floor(Number(it.forge) || 0));
   if (forge > 0) out.forge = forge;

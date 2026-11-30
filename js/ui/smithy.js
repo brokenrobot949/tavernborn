@@ -5,7 +5,7 @@
 import { TIERS } from '../../data/items.js';
 import { GEAR_SLOTS } from '../../data/loot.js';
 import { SMITH_TEXT, ENCHANT_TEXT } from '../../data/tavern.js';
-import { describe } from '../loot.js';
+import { describe, pieceLabel } from '../loot.js';
 import { reforge, enchant, reforged, enchantOn, slotOfEnchant, forgePrice, enchantPrice, ENCHANT_IDS, SMITH } from '../smith.js';
 import { el, num, confirmBtn } from './dom.js';
 import { icon } from './icons.js';
@@ -30,7 +30,7 @@ export function smithPanel(state, hero, done) {
     const kids = [
       el('div', { className: 'slot-head' }, el('span', { className: 'slot-icon' }, icon(slot.id)), el('span', { className: 'slot-name', textContent: slot.name })),
       el('p', { className: 'slot-item', textContent: item.name }),
-      el('span', { className: 'rarity-chip', textContent: `${tier.name} · Level ${item.level} · ${TIMES[item.forge ?? 0]}` }),
+      el('span', { className: 'rarity-chip', textContent: `${pieceLabel(item)} · ${TIMES[item.forge ?? 0]}` }),
       el('p', { className: 'slot-does', textContent: `Now: ${describe(slot.id, item)}.` }),
     ];
     // Reforging: what it would do, and the price.

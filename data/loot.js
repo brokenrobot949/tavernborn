@@ -166,6 +166,9 @@ export const LOOT_LINES = {
   legendSpare: 'Found: {item}, again. The glass case at The Wobbly Griffin holds a better one already, so this one is sold for {gold} gp.',
 };
 
+// Quality grades, worst to best (GRADE in js/rules.js). Fine is a piece at its own level.
+export const GRADE_NAMES = ['Worn', 'Sound', 'Fine', 'Superior', 'Masterwork'];
+
 // Sealed finds (the gear round): a piece better than the one worn arrives wrapped, and waits on the Hero
 // tab. The wrapping says where it came from, not what is in it. {name} is the hero, {from} the source.
 export const PARCEL_KINDS = {

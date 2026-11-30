@@ -200,7 +200,15 @@ export const respecPrice = (level) => 25 * level * (level + 3);
 // has two lines: power sets its bonus to rolls (a whole number), level what a critical pays.
 export const GEAR_LEVEL_STEP = 1 / 7;
 // A piece the smith has reforged (`forge`, 0 to 3) counts each time as one level more.
-export const gearPower = (item) => (item ? item.tier + (Math.max(0, item.level - 1) + (item.forge ?? 0)) * GEAR_LEVEL_STEP : -1);
+// Quality grades (after the gear round): every piece found is Worn, Sound, Fine, Superior, or Masterwork
+// (`grade` 0 to 4, names in GRADE_NAMES, data/loot.js). Fine counts as the piece's own level; each grade
+// above or below is worth `GRADE.step` of a level. A piece with no grade (the starting kit, the named
+// Legendaries, anything from before grades) counts as Fine. `weights` are the odds of each grade.
+export const GRADE = { mid: 2, step: 0.25, weights: [3, 3, 3, 2, 1] };
+export const gradeLevels = (item) => (item?.grade == null ? 0 : (item.grade - GRADE.mid) * GRADE.step);
+// A piece's level for its numbers: its level, the smith's work, and its grade.
+export const workedLevel = (item) => item.level + (item.forge ?? 0) + gradeLevels(item);
+export const gearPower = (item) => (item ? item.tier + Math.max(0, workedLevel(item) - 1) * GEAR_LEVEL_STEP : -1);
 export const GEAR_MAX_POWER = 4 + 19 * GEAR_LEVEL_STEP;
 export const GEAR_STATS = {
   weapon: { keys: ['roll'], at20: 4, whole: true, also: { keys: ['critReward'], perLevel: 0.02 } },
@@ -223,7 +231,11 @@ export const LOOT = {
   // So each source has a ceiling for its level. A monster on the road never has better than Very
   // Rare on it, and that only near the end; quests run about a tier behind bosses; a boss of level
   // 18 or 20 is where Legendaries come from.
-  shift: { roam: -1.6, odd: -1.1, room: -0.9, quest: -0.8, chest: -0.5, boss: -0.2, rare: -1.3, elusive: -0.8, keeper: -0.6 },
+  // With quality grades, monsters on the road and rare monsters were moved closer to the rarity the hero
+  // wears (roam -1.6 and rare -1.3 before), so their pieces win more often, and capped at Very Rare (`cap`),
+  // so neither ever drops a Legendary.
+  shift: { roam: -1.2, odd: -1.1, room: -0.9, quest: -0.8, chest: -0.5, boss: -0.2, rare: -0.6, elusive: -0.8, keeper: -0.6 },
+  cap: { roam: 3, rare: 3 },
   luck: 1,
   legend: 0.15, // chance that a beaten boss also gives up its dungeon's named Legendary
   // After the gear round: so that ordinary finds can win too. `aim` is the chance that a piece goes to
@@ -241,7 +253,7 @@ export const LOOT = {
 // that watch pieces go on the moment they are found.
 export const PARCEL = { wait: 4 * 3600, max: 10, seal: true };
 // What a piece sells for: more with its level, doubling with each rarity step.
-export const sellPrice = (item) => (5 + 2 * item.level) * 2 ** item.tier;
+export const sellPrice = (item) => Math.round((5 + 2 * item.level) * 2 ** item.tier * (1 + 0.1 * (item.grade == null ? 0 : item.grade - GRADE.mid)));
 
 // ----- the tavern and legacy (Phase 6) -----
 // Tavern upgrades are bought with the active hero's gold and belong to The Wobbly Griffin, so

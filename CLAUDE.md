@@ -114,7 +114,7 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the gear round (sealed finds, aimed and lucky pieces, the gear score: below); before that, exploring, renown,
+  work is the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score: below); before that, exploring, renown,
   and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
@@ -605,7 +605,7 @@ nothing explored, and no renown).
 - Spec departures to raise with Rob: none of this is in the design doc. Exploring and renown are per hero (the sign's
   emblems are the tavern's). Found jobs left in old regions stay on that region's board but leave the quest log.
 
-## The gear round: sealed finds, aimed and lucky pieces, the gear score (waiting on Rob's phone test)
+## The gear round: sealed finds, aimed and lucky pieces, quality grades, the gear score (waiting on Rob's phone test)
 Rob found upgrades rare and asked for them to feel more regular. From a list of ideas he picked four: drops aimed at the
 weakest slot, lucky pieces, showing before and after (with a gear score and "new" marks), and unopened finds. Not in the
 design doc. No save version change (still 8): `parcelFields` in `js/state.js` drops unreadable parcels and marks.
@@ -624,9 +624,24 @@ design doc. No save version change (still 8): `parcelFields` in `js/state.js` dr
   scene) and `loot` with `opened` ('player' or 'alone') and `lucky`. Chronicle kind `parcel`; opened lines begin
   "Opened:" or "{name} could not wait any longer and opened a bundle. Inside: ...". `PARCEL.seal` is switched off at the
   top of `tools/check-sim.mjs` for the older checks, which watch pieces go on as found, and on for this round's checks.
-- The gear score (`gearScore` in `js/loot.js`): ten times the summed power of everything worn (0 for the starting kit, 537
-  for Legendaries of level 20 everywhere). Shown under the gold on the Hero tab, on the Stats tab's "All told" card, and
-  before and after on the reveal card.
+- Quality grades (Rob chose them after the first measurements): every piece found is Worn, Sound, Fine, Superior, or
+  Masterwork (`grade` 0 to 4 on the piece, `GRADE` in `js/rules.js`, names in `GRADE_NAMES`, data/loot.js), at odds
+  3:3:3:2:1. Fine is the piece at its own level; each grade above or below is a quarter of a level (`GRADE.step` 0.25), read
+  through `workedLevel` (level, the smith's work, and the grade) by `gearPower` and the weapon's critical line. So a
+  Masterwork counts half a level higher, a Worn piece half a level lower, and a Worn piece of the next level still beats a
+  Superior. A piece with no grade (the starting kit, the named Legendaries, anything from before grades) counts as Fine, so
+  no saved gear changed. A grade sells for 10% more or less a step. Shown wherever rarity is (`pieceLabel` "Rare ·
+  Superior · Level 12" on chips, `pieceText` "Rare, Superior, level 12" in sentences and the Chronicle). Saves keep `grade`
+  (`gearFields`, `cleanItem`); a piece is written { tier, level, name, grade, legend, forge } in that order everywhere, so the
+  save string round-trips.
+- With grades, road monsters and rare monsters were moved closer to the rarity the hero wears (`LOOT.shift.roam` -1.6 to
+  -1.2, `.rare` -1.3 to -0.6) and capped at Very Rare (`LOOT.cap`), so neither drops a Legendary. Measured: grades alone
+  (step 0.5) took upgrades from 106 to 127 a career, because worn gear mostly comes from bosses and quests a rarity above road
+  finds, so few road finds compete at all; a step of 1 level was worse (106: a high grade blocks the next level's finds);
+  moving the two sources closer and a step of 0.25 gave the most.
+- The gear score (`gearScore` in `js/loot.js`): a hundred times the summed power of everything worn (0 for the starting kit,
+  5,371 for Legendaries of level 20 everywhere; a level is about 14, a grade about 4). Shown under the gold on the Hero tab,
+  on the Stats tab's "All told" card, and before and after on the reveal card.
 - Before and after (`compareStats` in `js/loot.js`): each number of the slot that changed, "Every roll +2 → +3", in green,
   or red when it went down (a newer piece of a lower level can pay criticals a little less). On the reveal card, and on the
   Stats tab's slot cards marked "New".
@@ -637,19 +652,19 @@ design doc. No save version change (still 8): `parcelFields` in `js/state.js` dr
 - Screens: the Hero tab's "finds to open" panel under the task bar (a button for each parcel with the time until it opens
   itself, and "Open them all"); the reveal card (`js/ui/reveal.js`); the away card's "Sealed finds" and "Waiting to be
   opened"; three new icons (bundle, chest, coffer).
-- What it did to how often gear improves (my 40-hero script, the standard road, the hero opening nothing): 104 upgrades a
-  career (118 before), the longest wait for one 44 hours (84 before). The count does not rise because gear power is only
-  rarity and level, so each slot can improve about once per hero level whatever the drops; aiming and luck spread the
-  upgrades out and let ordinary road finds win more often (rare monsters' pieces 4.1% to 5.1% worn), and holding finds for
-  4 hours lets a few be overtaken before they open. A player who opens finds as they come sees about what the old rules
-  gave, with the dry spells shortened. Level 20 pace: unchanged (18.9 days in that script under old and new rules).
-  `node tools/simulate.mjs 250`: median level 20 at 19.6 days (10th to 90th: 17.8 to 21.9; 19.7 before), all 250 clear the
-  Hoard, levels 5 to 20 within 10% of target (level 3 +14%).
-- The real lever for more upgrades, offered to Rob and not built: a finer grain of gear power (a quality grade within each
-  rarity), so a slot can improve more than once a level.
-- `node tools/check-sim.mjs` (362 checks) adds 15: aiming, luck and its cap, the gear score, before and after, sealing,
-  every waiting parcel beating the one before, opening one and all, the hero opening after the wait, the pile's limit, the
-  away card's counts, determinism, the save string, and mending.
+- Before and after keeps one decimal place (`pct1`), so a grade's small step shows (criticals 14.7% to 15.3%).
+- How often gear improves (a 40-hero script on the standard road; old rules 118 upgrades a career, the longest wait 84 h):
+  aiming, luck, and sealing alone gave 104 (longest wait 44 h), since without grades each slot can improve only about once
+  a hero level. With grades and the closer road drops: 165 a career with the hero opening every find after 4 hours, 176
+  with them opened as they come (about 1.5 times the old rules); half the waits between upgrades are under 1.0 to 1.4 hours
+  (2.1 before), the longest 48 to 67. Level 20 at 18.6 to 18.7 days in that script (18.9 before).
+  `node tools/simulate.mjs 250` on the final numbers: median level 20 at 19.5 days (10th to 90th: 17.7 to 21.7; 19.7 before
+  this round), all 250 clear the Hoard, levels 5 to 20 6 to 9% early (level 3 +15%). Per hero 1,672 pieces found and 165
+  worn; at the end 52% of slots Very Rare and 48% Legendary.
+- `node tools/check-sim.mjs` (367 checks) adds 20: aiming, luck, road and rare monsters never dropping a Legendary, the gear
+  score, before and after, grades (their odds, a quarter of a level each, no grade counting as Fine, prices and names, the
+  save string), sealing, every waiting parcel beating the one before, opening one and all, the hero opening after the wait,
+  the pile's limit, the away card's counts, determinism, the save string, and mending.
 - Spec departures to raise with Rob: none of this is in the design doc. A better piece no longer goes on the moment it is
   found; the hero waits up to 4 hours for the player to open it.
 

@@ -1555,20 +1555,41 @@ console.log('\nThe streak, exploring, and renown:');
   ok(Math.abs(lucky / 4000 - LOOT.lucky) < 0.015 && luckyRight === lucky, `${Math.round((100 * lucky) / 4000)}% of pieces are a cut above, each a level above their source`);
   let legendFromLuck = 0, luckyTiers = 0, plainTiers = 0, luckyN = 0, plainN = 0;
   for (let i = 0; i < 6000; i++) {
-    const r = rollItem(as, ah, { level: 20, source: 'roam' });
+    const r = rollItem(as, ah, { level: 12, source: 'roam' });
     if (r.item.tier >= 4) legendFromLuck += 1;
     if (r.lucky) { luckyTiers += r.item.tier; luckyN += 1; } else { plainTiers += r.item.tier; plainN += 1; }
   }
-  ok(legendFromLuck === 0 && luckyTiers / luckyN > plainTiers / plainN + 0.5, `luck lifts a piece a rarity step but never to Legendary: a monster on the road still never drops one (lucky ${(luckyTiers / luckyN).toFixed(2)}, plain ${(plainTiers / plainN).toFixed(2)} on average at level 20)`);
+  ok(luckyTiers / luckyN > plainTiers / plainN + 0.5, `luck lifts a piece a rarity step (lucky ${(luckyTiers / luckyN).toFixed(2)}, plain ${(plainTiers / plainN).toFixed(2)} on average at level 12)`);
+  for (let i = 0; i < 6000; i++) for (const source of ['roam', 'rare']) if (rollItem(as, ah, { level: 20, source }).item.tier >= 4) legendFromLuck += 1;
+  ok(legendFromLuck === 0, 'monsters on the road and rare monsters never drop a Legendary, lucky or not (12,000 pieces at level 20)');
 
   // The gear score and what a new piece changes.
   const gs = fresh(902, 'wizard', 'elf');
   const gh = gs.heroes[0];
   const full = { ...gh, gear: Object.fromEntries(SLOT_IDS.map((id) => [id, { tier: 4, level: 20, name: 'Test' }])) };
-  ok(gearScore(gh) === 0 && gearScore(full) === Math.round(10 * 8 * (4 + 19 / 7)), `the gear score: 0 for the starting kit, ${gearScore(full)} for Legendaries of level 20 in every slot`);
+  ok(gearScore(gh) === 0 && gearScore(full) === Math.round(100 * 8 * (4 + 19 / 7)), `the gear score: 0 for the starting kit, ${gearScore(full)} for Legendaries of level 20 in every slot`);
   const ch = compareStats('weapon', { tier: 1, level: 5, name: 'A' }, { tier: 2, level: 6, name: 'B' });
   const chNone = compareStats('head', null, { tier: 1, level: 3, name: 'C' });
   ok(ch.some((c) => c.label === 'Every roll' && c.from === '+1' && c.to === '+2') && chNone.length === 1 && chNone[0].from === 'nothing', 'what changed is said line by line: "Every roll +1 → +2", and "nothing" for an empty slot');
+
+  // Quality grades.
+  const { GRADE, sellPrice: priceOf } = await import('../js/rules.js');
+  const { pieceText } = await import('../js/loot.js');
+  const counts = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 6000; i++) counts[rollItem(as, ah, { level: 10, source: 'rare' }).item.grade] += 1;
+  const wsum = GRADE.weights.reduce((a, b) => a + b, 0);
+  ok(counts.every((n, g) => Math.abs(n / 6000 - GRADE.weights[g] / wsum) < 0.02), `every piece found has a grade, at the set odds (Worn to Masterwork: ${counts.join(', ')} of 6,000)`);
+  const piece = (grade, level = 10) => ({ tier: 2, level, name: 'P', ...(grade == null ? {} : { grade }) });
+  ok(better(piece(4), piece(3)) && better(piece(3), piece(2)) && better(piece(2), piece(1)) && better(piece(1), piece(0)) && better(piece(0, 11), piece(3)) && !better(piece(4), piece(0, 12))
+    && Math.abs(gearPower(piece(4)) - gearPower(piece(2)) - 2 * GRADE.step / 7) < 1e-9 && gearPower(piece(null)) === gearPower(piece(2)),
+    `each grade is a quarter of a level: a Masterwork beats a Superior, a Worn piece of the next level beats a Superior, and a piece with no grade counts as Fine`);
+  ok(priceOf(piece(4)) > priceOf(piece(2)) && priceOf(piece(2)) > priceOf(piece(0)) && priceOf(piece(null)) === priceOf(piece(2)) && pieceText(piece(3)) === 'Rare, Superior, level 10' && pieceText(piece(null)) === 'Rare, level 10',
+    'a better grade sells for more, and the grade is named with the rarity');
+  const gsave = placed(906, 'wizard', 'elf', 8, 'saltmarrow', 'roam');
+  gsave.heroes[0].gear.weapon = { tier: 2, level: 8, name: 'Graded Staff', grade: 4 };
+  gsave.heroes[0].gear.head = { tier: 2, level: 8, name: 'Odd Hat', grade: 9 };
+  const gback = importSave(exportSave(gsave)).heroes[0];
+  ok(gback.gear.weapon.grade === 4 && gback.gear.head.grade === undefined && gback.gear.head.name === 'Odd Hat', 'a grade travels in the save string; one that cannot be read is dropped, and the piece counts as Fine');
 
   PARCEL.seal = true;
   try {

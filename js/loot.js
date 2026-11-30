@@ -17,10 +17,10 @@
 
 import { TIERS } from '../data/items.js';
 import {
-  GEAR_SLOTS, NOUNS, TRINKETS, STARTING_NAMES, STARTING_CLOAK, ADVERBS, ADJECTIVES, DEGREES, QUALITIES, WHICH, WHAT, LEGENDARIES,
+  GEAR_SLOTS, NOUNS, TRINKETS, STARTING_NAMES, STARTING_CLOAK, ADVERBS, ADJECTIVES, DEGREES, QUALITIES, WHICH, WHAT, LEGENDARIES, GRADE_NAMES,
 } from '../data/loot.js';
 import { DUNGEONS } from '../data/dungeons.js';
-import { GEAR_STATS, GEAR_MAX_POWER, LOOT, ENCHANTS, MAX_LEVEL, sellPrice, mod, pick, random, gearPower } from './rules.js';
+import { GEAR_STATS, GEAR_MAX_POWER, LOOT, ENCHANTS, MAX_LEVEL, GRADE, sellPrice, mod, pick, pickWeighted, random, gearPower, workedLevel } from './rules.js';
 
 export const SLOT_IDS = GEAR_SLOTS.map((s) => s.id);
 export const SLOT_BY_ID = Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, s]));
@@ -41,8 +41,8 @@ export const slotOpen = (hero, slot) => slot !== 'cloak' || hero.level >= LOOT.c
 // ---------- what a piece does ----------
 
 const amount = (rule, item) => {
-  if (rule.perLevel != null) return Math.max(0, item.level - 1 + (item.forge ?? 0)) * rule.perLevel; // the smith's work counts as levels
-  const v = (gearPower(item) / GEAR_MAX_POWER) * rule.at20;
+  if (rule.perLevel != null) return Math.max(0, workedLevel(item) - 1) * rule.perLevel; // the smith's work and the grade count as levels
+  const v = (Math.max(0, gearPower(item)) / GEAR_MAX_POWER) * rule.at20;
   return rule.whole ? Math.round(v) : v;
 };
 
@@ -132,10 +132,10 @@ function nameFor(state, cls, slot, tier) {
 }
 
 // The rarity of something found: its level, where it came from, any skill that sharpens the eye,
-// and luck.
+// and luck. Monsters on the road and rare monsters never give better than Very Rare (`LOOT.cap`).
 export function rollTier(state, level, source, quality = 0) {
   const t = Math.floor(level / 5 + (LOOT.shift[source] ?? 0) + quality + random(state) * LOOT.luck);
-  return Math.max(0, Math.min(MAX_TIER, t));
+  return Math.max(0, Math.min(LOOT.cap[source] ?? MAX_TIER, t));
 }
 
 // One generated piece: { slot, item, lucky }. `slot` may be given (a story quest pays into the slot
@@ -148,27 +148,37 @@ export function rollItem(state, hero, { level, source, slot = null, quality = 0 
   let tier = rollTier(state, level, source, quality);
   const lucky = random(state) < LOOT.lucky;
   if (lucky) { tier = Math.max(tier, Math.min(tier + 1, LOOT.luckyTierCap)); level = Math.min(MAX_LEVEL, level + 1); }
-  return { slot: where, item: { tier, level, name: nameFor(state, hero.class, where, tier) }, lucky };
+  const grade = pickWeighted(state, GRADE.weights.map((_, i) => i), (i) => GRADE.weights[i]);
+  return { slot: where, item: { tier, level, name: nameFor(state, hero.class, where, tier), grade }, lucky };
 }
+// "Superior", or null for a piece with no grade (the starting kit, the named Legendaries, older finds).
+export const gradeName = (item) => (item?.grade == null ? null : GRADE_NAMES[item.grade] ?? null);
+// "Rare, Superior, level 12": a piece's rarity, grade, and level, for chips and the Chronicle.
+export const pieceLabel = (item, sep = ' · ') => [TIERS[item.tier].name, gradeName(item), `Level ${item.level}`].filter(Boolean).join(sep);
+// The same in a sentence: "Rare, Superior, level 12".
+export const pieceText = (item) => [TIERS[item.tier].name, gradeName(item), `level ${item.level}`].filter(Boolean).join(', ');
 
 // ---------- the gear score, and what a new piece changed ----------
 
-// One number for everything worn: ten for each rarity step across the eight slots, plus a little for
-// level and the smith's work. The starting kit is 0; a full Legendary kit of level 20 is about 540.
-export const gearScore = (hero) => Math.round(10 * SLOT_IDS.reduce((n, id) => n + Math.max(0, gearPower(hero.gear[id])), 0));
+// One number for everything worn: a hundred for each rarity step across the eight slots, plus a little for
+// level, grade, and the smith's work (a level is about 14, a grade 4). The starting kit is 0; a full
+// Legendary kit of level 20 is 5,371.
+export const gearScore = (hero) => Math.round(100 * SLOT_IDS.reduce((n, id) => n + Math.max(0, gearPower(hero.gear[id])), 0));
 
 // What putting `item` on in place of `old` does to the slot's numbers, line by line, in words:
-// [{ label: 'Rolls', from: '+1', to: '+2' }]. A line that does not change is left out.
+// [{ label: 'Rolls', from: '+1', to: '+2' }]. A line that does not change is left out. Percentages keep one
+// decimal here, so a grade's small step shows (14.7% to 15.3%, where the slot card says 15%).
+const pct1 = (v) => `${+(v * 100).toFixed(1)}%`;
 const CHANGE = {
   roll: ['Every roll', (v) => `+${v}`],
-  critReward: ['Criticals pay', (v) => `${pct(v / 1.5)} more`],
-  dodge: ['Chance to halve a hit', (v) => pct(v)],
-  hp: ['Hit points', (v) => `+${pct(v)}`],
-  dr: ['Damage taken', (v) => `-${pct(v)}`],
-  gold: ['Gold', (v) => `+${pct(v)}`],
-  travel: ['Travel and recovery', (v) => `${pct(v)} quicker`],
-  rest: ['Rests and potions heal', (v) => `${pct(v)} more`],
-  xp: ['XP', (v) => `+${pct(v)}`],
+  critReward: ['Criticals pay', (v) => `${pct1(v / 1.5)} more`],
+  dodge: ['Chance to halve a hit', (v) => pct1(v)],
+  hp: ['Hit points', (v) => `+${pct1(v)}`],
+  dr: ['Damage taken', (v) => `-${pct1(v)}`],
+  gold: ['Gold', (v) => `+${pct1(v)}`],
+  travel: ['Travel and recovery', (v) => `${pct1(v)} quicker`],
+  rest: ['Rests and potions heal', (v) => `${pct1(v)} more`],
+  xp: ['XP', (v) => `+${pct1(v)}`],
 };
 export function compareStats(slot, old, item) {
   const a = itemStats(slot, old);
