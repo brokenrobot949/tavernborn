@@ -47,10 +47,11 @@ Rob is the game designer and does not write code.
 - `js/audio.js` sound: effects and the tavern tune, synthesised with the Web Audio API (no audio files), and the
   sound settings, kept in localStorage under `tavernborn.settings`, apart from the save
 - `js/ui/` one module per tab, plus `create.js` (creation), `away.js` (the summary card), `story.js` (chapter
-  cards), `legacy.js` (the retirement card and Hall portraits), `questlog.js` (the Quests tab's log), `career.js` (the Stats
+  cards), `legacy.js` (the retirement card and Hall portraits), `questlog.js` (the Quests tab's sheet: the log and the notice board), `career.js` (the Stats
   tab's charts), `smithy.js` (the smith's section of the Tavern tab), `settings.js` (sound switches, volume, credits
   button), `credits.js` (the credits screen), `dom.js` (helpers, and `sectionTabs`, the pill row that splits a
-  long tab into sections), `icons.js` (the small line icons, drawn as inline SVG);
+  long tab into sections), `icons.js` (the small line icons, drawn as inline SVG), `barkeep.js` (the Quests tab's one
+  suggestion, `barkeepWord`);
   `data/` all content (`data/loot.js` holds gear names and the named Legendaries; `data/items.js` the
   sprite look of each class, slot, and rarity); `css/backdrops.css` the scene backdrops, their scrolling, and
   day and night; `css/screens.css` the visual pass (Chronicle colours, section tabs, Map, Gear, Tavern); `tools/` dev-only
@@ -108,7 +109,8 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is skills you can see (move pop-ups, capstone auras, counts in words, below); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
+  work is the Quests tab tidied (map first, a three-part region card, the log and board in a sheet, the barkeep's word,
+  below); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
   delves, the notice board, happenings).
   Phases 1 to 6 are also still in his phone test. Phase 0 is approved.
@@ -470,7 +472,7 @@ Rob asked for two more classes. Added to the design doc on 24 November 2026: the
 ## Round six: the quest log, career charts, the smith, mentors, the Rifts' rules (waiting on Rob's phone test)
 Rob picked five of six suggestions (not the rival adventurer). None of it is in the design doc. Saves stay version 6
 (`lateFields` in `js/state.js`: anything unreadable is dropped; an older hero starts with none of it).
-- The quest log (`js/ui/questlog.js`), at the top of the Quests tab, a fold-out with a count of what is on (open or folded is remembered on the device, `tavernborn.questlog.open`): the story quest in hand, story quests ready or
+- The quest log (`js/ui/questlog.js`; since "The Quests tab tidied" it is in a sheet, and no longer a fold-out): the story quest in hand, story quests ready or
   waiting in every open region, today's errands, the bounty in hand, the regular here, the dungeon that opens the road
   on, lesser delves not yet cleared up to the hero's level, and at level 20 today's Rift rule. An entry with a place
   opens that region's card on the map below. It only gathers what other screens already said.
@@ -539,6 +541,36 @@ table, vision lines, and the handoff's Phase 2 target were updated to match.
   the old curve.
 - Not retuned: monster mastery counts, the "1,000 natural 1s" deed, and Paragon XP (50,000 per rank); all still
   reachable, mostly after level 20.
+
+## The Quests tab tidied (waiting on Rob's phone test)
+Rob found the tab cluttered (about 4.7 phone screens, the map below a screen-long quest log). He approved a clickable
+mock-up. No rule or save change; everything shown was already in the game, only where it sits is new.
+- From the top (`js/ui/map.js`): the title and two buttons, Quest log (count of what is on) and Notice board (3 posted
+  today, or the bounty in hand), that slide up a sheet; the barkeep's word; the map; the standing order as a row of
+  buttons with one line on what the hero does next (`orderLine`: the job in hand, or what the board gives next, the
+  delve room, the Rifts' rule, travel, recovery) and "How orders work" folded under it (`orderHelp`); then the region
+  card. The tab is about 1,300 px at 375 wide (was about 3,300).
+- The region card keeps its backdrop strip (now with the levels) and is in three parts (`part` in `mountMap`, not
+  remembered on the device): Overview (flavour, the above-level warning, six progress lines, today's happening, Travel
+  here, the chapter), Places (the dungeon and both lesser delves as one row each with Delve here; "About this place"
+  folds open and stays open across redraws), Quest board (today's errand with Take it, the job in hand, the next story
+  quest with Quest here, the regular, odd jobs done). A gold number on a part's pill counts what can be done there now.
+  Tapping a region on the map opens its Overview.
+- The sheet (`mountQuestSheet` in `js/ui/questlog.js`): two tabs, Quest log and Notice board. The log is grouped "Here"
+  and "Elsewhere"; an entry with a place closes the sheet and opens that region's card at the part that shows it
+  (`part` on each `questEntries` entry). The notice board moved here unchanged. The sheet and its dimmed backdrop stay
+  in the tab between redraws and refresh themselves while open (`refresh`). Escape or a tap on the backdrop closes it.
+- The barkeep's word (`barkeepWord` in `js/ui/barkeep.js`): one suggestion with a button that gives the order, and
+  "Not now", which sets that suggestion aside on the device until the day changes (`tavernborn.barkeep.notnow`). In
+  order: today's errand here, the next story quest here, the dungeon here once the hero is its level, a lesser delve
+  here not yet cleared, the next region once open and the hero is its level, a story quest elsewhere still within 3
+  levels of the hero (`STALE_STORY`), an errand elsewhere today, the Rifts at level 20, the notice board. Nothing is
+  suggested that is already the order, nor while travelling, walking back, knocked out, or mid-run in a dungeon or the
+  Rifts.
+- Class names: `.delve-place` and `.barkeep-word`, since `.place` (the Hero tab's scene) and `.barkeep` (the common
+  room's sprite) were taken. Old styles for the tiles, dungeon boxes, notice board panel, and fold-out log were removed.
+- Checked: `node tools/check-text.mjs` and `node tools/check-sim.mjs` pass; the barkeep was run over test heroes from
+  day 0.2 to 25 in three classes and three orders with no suggestion of the order in hand. Tested at 375 x 812.
 
 ## Skills you can see (waiting on Rob's phone test)
 Rob picked three ideas from the Skills discussion: capstones you can see, skills that report back, moves shown live.

@@ -1,8 +1,9 @@
-// Quests tab (it was the Map tab): the quest log (js/ui/questlog.js) at the top, then the world map (drawn in
-// code, nothing to download), the details of the region tapped,
-// travel, and the standing order: Roam, Quest, or Delve, and from level 20 the Planar Rifts.
-// Round five adds what is going on today (a star on the map and a box on the region's card), the two
-// lesser delves beside each dungeon, and the notice board with the day's three bounties.
+// Quests tab (it was the Map tab), from the top: two buttons that slide up the quest log and the notice
+// board (js/ui/questlog.js), the barkeep's word (js/ui/barkeep.js), the world map (drawn in code, nothing
+// to download), the standing order (Roam, Quest, Delve, and from level 20 the Planar Rifts) as buttons
+// and one line saying what the hero does next, and the card of the region tapped, in three parts:
+// Overview (progress, today's happening, travel), Places (the dungeon and the two lesser delves), and
+// Quest board (the errand, the story, the regular).
 // The hero is always on the map, in their own gear: standing beside the region they are in, walking the
 // road while they travel, and at the tavern's door while they recover there.
 //
@@ -20,15 +21,16 @@ import { SITES } from '../../data/sites.js';
 import { QUESTS } from '../../data/quests.js';
 import { REGULARS, HAPPENING_EFFECT } from '../../data/board.js';
 import { happeningsOn, dayOf } from '../world.js';
-import { postingsOn, canTake, takeBounty, bountyReward } from '../board.js';
+import { canTake } from '../board.js';
 import { STORY_QUESTS, TRAVEL_SECONDS_PER_REGION, MAX_LEVEL, RIFT } from '../rules.js';
 import { RIFT_NAME, RIFT_TEXT } from '../../data/tavern.js';
-import { el, num, confirmBtn } from './dom.js';
+import { el } from './dom.js';
 import { showChapter } from './story.js';
 import { icon, ICONS } from './icons.js';
 import { SpriteView, heroLook } from '../sprite.js';
 import { portraitOf } from '../tavern.js';
-import { questLog, questLogKey } from './questlog.js';
+import { questLogKey, liveCount, logCard, bar, mountQuestSheet } from './questlog.js';
+import { barkeepWord, setAside, isSetAside } from './barkeep.js';
 import { riftRuleOn, RIFT_RULE_BY_ID } from '../rifts.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -114,14 +116,13 @@ const FOCUS_LABEL = { roam: 'Roam', quest: 'Quest', delve: 'Delve', rift: 'Rifts
 const FOCUS_ICON = { roam: 'swords', quest: 'scroll', delve: 'door', rift: 'vortex' };
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
-// One progress tile on a region card: an icon, a label, a count, and a bar.
-function tile(glyph, label, value, done, of) {
-  const fill = el('i');
-  fill.style.width = `${of ? Math.min(100, (100 * done) / of) : 0}%`;
-  return el('div', { className: 'tile' + (of && done >= of ? ' full' : '') },
-    el('div', { className: 'tile-head' }, icon(glyph), el('span', { textContent: label })),
-    el('strong', { textContent: value }),
-    of ? el('div', { className: 'bar thin' }, fill) : null);
+const mid = (name) => name.replace(/^The /, 'the ');
+
+// One line of a region's progress: an icon, a label, a count, and a bar.
+function ledgerLine(glyph, label, value, done, of) {
+  return el('div', { className: 'ledger-line' + (done >= of ? ' full' : '') },
+    el('div', { className: 'ledger-top' }, icon(glyph), el('span', { textContent: label }), el('strong', { textContent: value })),
+    bar(done, of));
 }
 
 // The picture strip at the top of a region card: the region's own backdrop, standing still.
@@ -130,13 +131,58 @@ function regionStrip(r, i, tag) {
   return el('div', { className: 'region-banner' }, strip,
     el('div', { className: 'region-title' },
       el('span', { className: 'region-num', textContent: String(i + 1) }),
-      el('h3', { textContent: r.name }),
+      el('div', { className: 'region-name' }, el('h3', { textContent: r.name }), el('span', { textContent: `Levels ${r.levels[0]} to ${r.levels[1]}` })),
       el('span', { className: 'tag', textContent: tag })));
+}
+
+// What each standing order means, for the fold under the buttons.
+function orderHelp(hero) {
+  const lines = [
+    ['Roam', 'fights the region\'s monsters one at a time. Low risk, steady XP, and it fills the Bestiary.'],
+    ['Quest', `takes jobs from the quest board, 5 to 8 steps each. Better gold, and every finished quest pays a piece of gear; a story quest's is picked for the slot that needs it most. Today's errand comes first, then the next story quest once it opens, then odd jobs, every fourth of them for the region's regular. All ${STORY_QUESTS} story quests in a region earn a Feat, worth one bonus skill point.`],
+    ['Delve', 'runs the dungeon or a lesser delve, chosen under Places on the region\'s card. Hit points do not come back between rooms, and a knockout loses the run and nothing else. A dungeon\'s first clear opens the next region; a lesser delve is short, opens no road, and its keeper gives a good piece of gear the first time.'],
+  ];
+  if (hero.level >= MAX_LEVEL) lines.push(['Rifts', `goes down ${mid(RIFT_NAME)}, one floor at a time, from wherever the hero stands. ${RIFT_TEXT.about} Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor 1. Each day the Rifts follow a rule, and a run keeps the rule it began under.`]);
+  return el('details', { className: 'order-help' },
+    el('summary', { textContent: 'How orders work' }),
+    ...lines.map(([name, text]) => el('p', {}, el('strong', { textContent: name }), ` ${text}`)),
+    el('p', { textContent: 'A new order takes effect when the current task ends.' }));
+}
+
+// One line on what the hero does next under the standing order, as [the order, what comes of it].
+function orderLine(hero) {
+  const r = REGIONS[REGION_INDEX[hero.region]];
+  const t = hero.currentTask;
+  if (t?.kind === 'tavern') return ['Recovering at the tavern.', `${FOCUS_LABEL[hero.focus]} resumes after.`];
+  if (t?.kind === 'travel') return [`On the road to ${REGIONS[REGION_INDEX[t.to]].name}.`, `${FOCUS_LABEL[hero.focus]} resumes there.`];
+  if (t?.kind === 'return' || hero.returning) return [`Walking back to ${r.name}.`, `${FOCUS_LABEL[hero.focus]} resumes there.`];
+  if (hero.travelTo) return [`Setting off for ${REGIONS[REGION_INDEX[hero.travelTo]].name}.`, 'When the current task ends.'];
+  if (hero.focus === 'rift') return [`Going down ${mid(RIFT_NAME)}.`, `${hero.rift ? `Floor ${hero.rift.floor}. ` : ''}${riftRuleNote(hero)}`];
+  if (hero.focus === 'roam') return [`Roaming ${mid(r.name)}.`, 'Steady XP, low risk, and it fills the Bestiary.'];
+  if (hero.focus === 'delve') {
+    const d = delveTarget(hero);
+    const run = hero.delve;
+    return [`Delving ${mid(d.name)}.`, run
+      ? (run.room >= run.rooms ? `Every room done; ${d.boss.name} is next.` : `Room ${run.room + 1} of ${run.rooms}.`)
+      : `Built for level ${d.level}${hero.level < d.level ? `; ${hero.name} is level ${hero.level}` : ''}. Choose where under Places.`];
+  }
+  // Quest: the job in hand, or what the board will give next.
+  const qp = hero.questProgress[r.id];
+  const q = qp?.started ? currentQuest(hero) : null;
+  if (q) return [`Questing in ${mid(r.name)}.`, `On the board now: ${q.title}, step ${Math.min(qp.step + 1, q.steps)} of ${q.steps}.`];
+  const h = happeningsOn(new Date())[r.id];
+  if (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${h.errand.title}, today only.`];
+  const done = qp?.done ?? 0;
+  if (storyReady(hero)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${QUESTS[r.id][done].title}, story quest ${done + 1} of ${STORY_QUESTS}.`];
+  const reg = REGULARS[r.id];
+  const forReg = (qp?.reg ?? 0) < reg.beats.length && ((qp?.odd ?? 0) + 1) % 4 === 0;
+  return [`Questing in ${mid(r.name)}.`, `Next on the board: an odd job${forReg ? `, for ${reg.name}` : ''}.${done < STORY_QUESTS ? ` Story quest ${done + 1} opens at level ${storyOpensAt(r.id, done)}.` : ''}`];
 }
 
 export function mountMap(root, app) {
   let selected = null; // region id whose details are showing; follows the hero until tapped
   let followed = null;
+  let part = 'overview'; // the part of the region card on show: overview, places, or board
   let key = '';
   // The hero on the map: a small sprite beside their region, or walking the road by how far the journey has got.
   const walkCanvas = el('canvas', {});
@@ -149,6 +195,8 @@ export function mountMap(root, app) {
   let legs = []; // the road's legs as path elements, for measuring
   let cardNow = null; // the region card drawn last
   let scrollToCard = false; // set when the quest log opens a region, so the card is brought into view
+  const moreOpen = new Set(); // places whose "About this place" is folded open, kept across redraws
+  const sheet = mountQuestSheet(app, goTo);
 
   function draw(hero) {
     const here = REGION_INDEX[hero.region];
@@ -195,7 +243,7 @@ export function mountMap(root, app) {
         state === 'locked' ? mapIcon('lock', 'translate(-7 -8) scale(0.58)') : number,
         open && news[r.id] ? svg('g', { class: 'news', transform: 'translate(-15 -15)' }, svg('circle', { r: 7.5 }), mapIcon('star', 'translate(-5.4 -5.4) scale(0.45)')) : null,
         label);
-      const pickIt = () => { selected = r.id; app.changed(); };
+      const pickIt = () => { if (selected !== r.id) part = 'overview'; selected = r.id; app.changed(); };
       node.addEventListener('click', pickIt);
       node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickIt(); } });
       map.append(node);
@@ -203,165 +251,234 @@ export function mountMap(root, app) {
     return map;
   }
 
-  function details(state, hero) {
-    const i = REGION_INDEX[selected];
-    const r = REGIONS[i];
-    const d = DUNGEONS[r.id];
-    const here = r.id === hero.region;
-    const open = regionOpen(hero, r.id);
-    const bound = hero.travelTo === r.id;
-    const line = (text) => el('p', { className: 'region-line', textContent: text });
-    const banner = regionStrip(r, i, here ? 'You are here' : bound ? 'On the way' : open ? 'Open' : 'Locked');
-    const levels = el('p', { className: 'region-levels' }, el('strong', { textContent: `Levels ${r.levels[0]} to ${r.levels[1]}. ` }), r.flavor);
-    const card = (...kids) => {
-      const c = el('section', { className: 'panel region' + (open ? '' : ' locked') }, banner, el('div', { className: 'region-body' }, ...kids.filter(Boolean)));
-      c.style.setProperty('--region', REGION_COLORS[r.id]);
-      return c;
-    };
-    if (!open) {
-      const before = REGIONS[i - 1];
-      return card(levels, line(`A sketch on the map and nothing more. The road opens when ${DUNGEONS[before.id].name}, in ${before.name}, has been cleared.`));
-    }
+  // The top of the tab: the title and the two buttons that slide up the sheet.
+  function head(state, hero) {
+    const now = new Date();
+    const live = liveCount(state, hero, now);
+    const b = hero.bounty;
+    const posted = !b && canTake(hero, now);
+    const chip = (glyph, label, sub, count, page) => el('button', { type: 'button', className: 'sheet-chip', onclick: () => sheet.open(page) },
+      icon(glyph),
+      el('span', { className: 'chip-text' }, el('strong', { textContent: label }), el('small', { textContent: sub })),
+      count ? el('span', { className: 'chip-count', textContent: String(count) }) : null);
+    return [
+      el('h2', { className: 'view-title', textContent: 'Quests' }),
+      el('div', { className: 'sheet-chips' },
+        chip('scroll', 'Quest log', live ? `${live} on, everywhere` : 'Quiet today', live, 'log'),
+        chip('board', 'Notice board', b ? `In hand: ${Math.min(b.have, b.need)} of ${b.need}` : posted ? '3 posted today' : 'Changes at midnight', posted ? 3 : 0, 'board')),
+    ];
+  }
 
-    const all = MONSTERS[r.id];
-    const met = all.filter((m) => hero.bestiary[m.id]).length;
-    const rareMet = RARES[r.id].filter((m) => hero.bestiary[m.id]).length;
-    const sites = SITES[r.id];
-    const sitesDone = sites.filter((s) => hero.siteClears?.[s.id]).length;
-    const reg = REGULARS[r.id];
-    const news = happeningsOn(new Date())[r.id];
-    const target = here ? delveTarget(hero) : null;
-    const qp = hero.questProgress[r.id];
-    const story = qp?.done ?? 0;
-    const quest = here && hero.focus === 'quest' && qp?.started ? currentQuest(hero) : null;
-    const clears = hero.dungeonClears[r.id] ?? 0;
-    const run = here && hero.delve ? hero.delve : null;
-    const kids = [levels];
-    if (hero.level < r.levels[0]) kids.push(el('p', { className: 'region-warn' }, icon('skull'), el('span', { textContent: `Above ${hero.name}'s level (${hero.level}). Fights here pay more XP and end in the tavern far more often.` })));
-    kids.push(el('div', { className: 'tiles' },
-      tile('eye', 'Monsters met', `${met} of ${all.length}`, met, all.length),
-      tile('scroll', 'Story quests', `${story} of ${STORY_QUESTS}`, story, STORY_QUESTS),
-      tile('door', 'Dungeon', clears ? `Cleared ${times(clears)}` : 'Not cleared', clears ? 1 : 0, 1),
-      tile('star', 'Rare ones', `${rareMet} of ${RARES[r.id].length}`, rareMet, RARES[r.id].length),
-      tile('flag', 'Lesser delves', `${sitesDone} of ${sites.length}`, sitesDone, sites.length),
-      tile('heart', reg.name, `${Math.min(qp?.reg ?? 0, reg.beats.length)} of ${reg.beats.length} jobs`, qp?.reg ?? 0, reg.beats.length)));
-    // What is going on here today, and the errand that comes with it.
-    if (news) {
-      const ran = (hero.errands ?? []).includes(`${news.id}-${news.day}`);
-      kids.push(el('div', { className: 'news-box' },
-        el('p', { className: 'news-name' }, icon('star'), el('span', { textContent: `Today: ${news.name}` })),
-        el('p', { className: 'hint', textContent: news.text }),
-        el('p', { className: 'news-effect', textContent: HAPPENING_EFFECT[news.kind] }),
-        el('p', { className: 'hint', textContent: ran ? `Errand done: ${news.errand.title}.` : `An errand on the quest board, once: ${news.errand.title}. It is set at ${hero.name}'s own level and pays a piece of gear.` })));
-    }
-    // The next story quest waits for the hero's level.
-    if (story < STORY_QUESTS && !storyReady(hero, r.id)) kids.push(line(`Next story quest: ${QUESTS[r.id][story].title}, at level ${storyOpensAt(r.id, story)}. Odd jobs until then.`));
-    if (hero.feats.includes(r.id) || qp?.odd) kids.push(line(`${hero.feats.includes(r.id) ? 'Feat earned. ' : ''}${qp?.odd ? `Odd jobs done: ${qp.odd}.` : ''}`.trim()));
-    if (quest) kids.push(line(`On the board now: ${quest.title}, step ${Math.min(qp.step + 1, quest.steps)} of ${quest.steps}.`));
-    // The places to delve: the dungeon, and the two lesser delves beside it.
-    const delveBtn = (place) => {
-      const on = here && hero.focus === 'delve' && target === place;
-      const b = el('button', { className: 'btn delve-here', type: 'button', textContent: on ? 'Delving here' : 'Delve here', onclick: () => { orderDelve(hero, place.site ? place.id : null); app.changed(); } });
-      b.setAttribute('aria-pressed', String(on));
-      return b;
+  // The barkeep's word: one thing worth doing now, a button to order it, and "Not now".
+  function barkeep(state, hero) {
+    const w = barkeepWord(state, hero);
+    if (!w || isSetAside(w.id)) return null;
+    const act = () => {
+      const a = w.act;
+      if (a.kind === 'quest') setFocus(hero, 'quest');
+      else if (a.kind === 'delve') orderDelve(hero, a.site);
+      else if (a.kind === 'rift') setFocus(hero, 'rift');
+      else if (a.kind === 'travel') { orderTravel(hero, a.region); selected = a.region; part = 'overview'; }
+      else if (a.kind === 'board') { sheet.open('board'); return; }
+      app.changed();
     };
-    const runIn = (place) => (run && (run.site ?? null) === (place.site ? place.id : null)
-      ? line(run.room >= run.rooms ? `Run in progress: every room done, ${place.boss.name} is next.` : `Run in progress: room ${run.room + 1} of ${run.rooms}.`) : null);
-    kids.push(el('div', { className: 'dungeon-box' },
-      el('p', { className: 'dungeon-name' }, icon('door'), el('span', { textContent: `${d.name}, built for level ${d.level}` })),
-      runIn(d),
-      el('p', { className: 'hint', textContent: d.about }),
-      here ? delveBtn(d) : null));
-    kids.push(el('div', { className: 'site-list' }, ...sites.map((s) => {
-      const n = hero.siteClears?.[s.id] ?? 0;
-      return el('div', { className: 'dungeon-box site-box' + (n ? ' done' : '') },
-        el('p', { className: 'dungeon-name' }, icon('flag'), el('span', { textContent: `${s.name}, built for level ${s.level}` })),
-        el('p', { className: 'site-state', textContent: `Lesser delve. ${n ? `Cleared ${times(n)}` : 'Not cleared'}${hero.level < s.level ? `. Above ${hero.name}'s level` : ''}.` }),
-        runIn(s),
-        el('p', { className: 'hint', textContent: s.about }),
-        here ? delveBtn(s) : null);
-    })));
-
-    const buttons = [];
-    if (clears) {
-      const c = CHAPTERS[r.id];
-      buttons.push(el('button', { className: 'btn', type: 'button', onclick: () => showChapter(document.getElementById('game'), r.id, hero) }, icon('book'), el('span', { textContent: `Read chapter ${c.n}: ${c.title}` })));
-    }
-    if (!here) {
-      buttons.push(bound
-        ? el('button', { className: 'btn', type: 'button', textContent: 'Cancel the journey', onclick: () => { orderTravel(hero, hero.region); app.changed(); } })
-        : el('button', { className: 'btn primary', type: 'button', onclick: () => { orderTravel(hero, r.id); app.changed(); } }, icon('boots'), el('span', { textContent: 'Travel here' })));
-    }
-    if (buttons.length) kids.push(el('div', { className: 'row region-actions' }, ...buttons));
-    if (!here) {
-      const hops = Math.max(1, Math.abs(i - REGION_INDEX[hero.region]));
-      const minutes = Math.round((hops * TRAVEL_SECONDS_PER_REGION) / 60 * 10) / 10;
-      kids.push(el('p', { className: 'hint', textContent: bound
-        ? `${hero.name} sets off when the current task ends.`
-        : `About ${minutes} minutes on the road. ${hero.name} sets off when the current task ends.${hero.delve ? ' Leaving abandons the dungeon run in progress.' : ''}` }));
-    }
-    return card(...kids);
+    return el('section', { className: 'barkeep-word' },
+      el('span', { className: 'barkeep-face', attrs: { 'aria-hidden': 'true' } }, icon('mug')),
+      el('div', { className: 'barkeep-text' },
+        el('p', { className: 'barkeep-who', textContent: 'The barkeep\'s word' }),
+        el('p', { className: 'barkeep-say', textContent: w.text }),
+        el('div', { className: 'barkeep-acts' },
+          el('button', { type: 'button', className: 'btn primary', onclick: act }, icon(w.act.icon), el('span', { textContent: w.act.label })),
+          el('button', { type: 'button', className: 'btn quiet', textContent: 'Not now', onclick: () => { setAside(w.id); app.changed(); } }))));
   }
 
   function orders(hero) {
-    const r = REGIONS[REGION_INDEX[hero.region]];
-    const d = delveTarget(hero);
-    const about = {
-      roam: `Roam: ${hero.name} fights the monsters of ${r.name} one at a time. Low risk, steady XP, and it fills the Bestiary.`,
-      quest: `Quest: ${hero.name} takes jobs from the quest board, 5 to 8 steps each. Better gold, and finishing all ${STORY_QUESTS} story quests in a region earns a Feat, worth one bonus skill point. Each story quest opens at its own level, with odd jobs in between, and every fourth odd job is for ${REGULARS[r.id].name}. Every finished quest also pays one piece of gear; a story quest's is picked for the slot that needs it most.`,
-      delve: `Delve: ${hero.name} runs ${d.name}, ${d.rooms[0]} to ${d.rooms[1]} rooms and then ${d.boss.name}. Hit points do not come back between rooms, and a knockout loses the run and nothing else. ${d.site ? 'A lesser delve: short, and it opens no road. Its keeper gives a good piece of gear the first time.' : 'The first clear opens the next region.'} Built for level ${d.level}${hero.level < d.level ? `; at level ${hero.level} ${hero.name} will be outmatched.` : '.'} Choose where to delve on the region's card above.`,
-      rift: `Rifts: ${hero.name} goes down ${RIFT_NAME.replace(/^The /, 'the ')}, one floor at a time, from wherever they stand. ${RIFT_TEXT.about} Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor 1. Each day the Rifts follow a rule, and a run keeps the rule it began under. ${riftRuleNote(hero)} ${hero.rift ? `Now on floor ${hero.rift.floor}. ` : ''}${hero.stats.riftBest ? `Deepest so far: floor ${hero.stats.riftBest}.` : 'Not yet entered.'}`,
-    }[hero.focus];
     const focuses = Object.entries(FOCUS_LABEL).filter(([id]) => id !== 'rift' || hero.level >= MAX_LEVEL);
-    return el('section', { className: 'panel orders' },
-      el('h3', { textContent: hero.focus === 'rift' ? 'Standing order: the Rifts' : `Standing order in ${r.name}` }),
+    const [lead, rest] = orderLine(hero);
+    return el('section', { className: 'orders', attrs: { 'aria-label': 'Standing order' } },
       el('div', { className: 'order-btns' }, ...focuses.map(([id, label]) => {
         const b = el('button', { type: 'button', className: 'order-btn o-' + id, onclick: () => { setFocus(hero, id); app.changed(); } }, icon(FOCUS_ICON[id]), el('span', { textContent: label }));
         b.setAttribute('aria-pressed', String(hero.focus === id));
         return b;
       })),
-      el('p', { className: 'hint', textContent: about }),
-      el('p', { className: 'hint', textContent: 'A new order takes effect when the current task ends.' }));
+      el('p', { className: 'order-line' }, el('strong', { textContent: lead }), ` ${rest}`),
+      orderHelp(hero));
   }
 
-  // The notice board: today's three bounties, and the one in hand. One may be taken a day; it stays
-  // until it is done or another is taken in its place.
-  function board(state, hero) {
-    const now = new Date();
-    const free = canTake(hero, now);
-    const b = hero.bounty;
-    const reward = (kind, level) => { const p = bountyReward(kind, level); return `${num(p.gold)} gp, ${num(p.xp)} XP${p.piece ? ', and a piece of gear' : ''}`; };
-    const kids = [el('h3', {}, icon('board'), el('span', { textContent: 'Notice board' }))];
-    if (b) {
-      const fill = el('i');
-      fill.style.width = `${Math.min(100, (100 * b.have) / b.need)}%`;
-      kids.push(el('div', { className: 'bounty mine' },
-        el('p', { className: 'bounty-title', textContent: `In hand: ${b.title}` }),
-        el('p', { className: 'hint', textContent: b.about }),
-        el('div', { className: 'bar thin' }, fill),
-        el('p', { className: 'bounty-pay', textContent: `${Math.min(b.have, b.need)} of ${b.need}. Pays ${reward(b.kind, b.level)}.` })));
+  // How many things can be done now in each part of a region's card, for the numbers on its pills.
+  function partCounts(hero, r) {
+    const here = r.id === hero.region;
+    const places = here ? [DUNGEONS[r.id], ...SITES[r.id]].filter((p) => !(p.site ? hero.siteClears?.[p.id] : hero.dungeonClears[r.id] > 0) && p.level <= hero.level).length : 0;
+    const h = happeningsOn(new Date())[r.id];
+    const board = (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`) ? 1 : 0) + (storyReady(hero, r.id) ? 1 : 0);
+    return { overview: 0, places, board };
+  }
+
+  function details(state, hero) {
+    const i = REGION_INDEX[selected];
+    const r = REGIONS[i];
+    const here = r.id === hero.region;
+    const open = regionOpen(hero, r.id);
+    const bound = hero.travelTo === r.id;
+    const banner = regionStrip(r, i, here ? 'You are here' : bound ? 'On the way' : open ? 'Open' : 'Locked');
+    const card = (...kids) => {
+      const c = el('section', { className: 'panel region' + (open ? '' : ' locked') }, banner, ...kids);
+      c.style.setProperty('--region', REGION_COLORS[r.id]);
+      return c;
+    };
+    const flavor = el('p', { className: 'region-levels', textContent: r.flavor });
+    if (!open) {
+      const before = REGIONS[i - 1];
+      return card(el('div', { className: 'region-body' }, flavor,
+        el('p', { className: 'hint', textContent: `A sketch on the map and nothing more. The road opens when ${DUNGEONS[before.id].name}, in ${before.name}, has been cleared.` })));
     }
-    kids.push(el('p', { className: 'hint', textContent: free
-      ? `Three bounties are posted each day. ${hero.name} may take one${b ? ', in place of the one in hand' : ''}; it keeps until it is done.`
-      : 'One bounty a day, and today\'s is taken. The board changes at midnight.' }));
-    postingsOn(now, hero).forEach((p, i) => {
-      const take = () => { if (takeBounty(state, hero, i, new Date())) app.changed(); };
-      kids.push(el('div', { className: 'bounty' + (free ? '' : ' shut') },
-        el('p', { className: 'bounty-title', textContent: p.title }),
-        el('p', { className: 'hint', textContent: p.about }),
-        el('p', { className: 'bounty-pay', textContent: `Pays ${reward(p.kind, hero.level)}.` }),
-        free ? (b ? confirmBtn('Take this one instead', 'Tap again: drop the old one', take, 'btn') : el('button', { className: 'btn primary', type: 'button', textContent: 'Take this bounty', onclick: take })) : null));
-    });
-    return el('section', { className: 'panel notice-board' }, ...kids);
+    const counts = partCounts(hero, r);
+    const parts = [['overview', 'Overview'], ['places', 'Places'], ['board', 'Quest board']];
+    const pills = el('div', { className: 'region-parts', attrs: { role: 'tablist', 'aria-label': `${r.name}, in parts` } }, ...parts.map(([id, label]) =>
+      el('button', { type: 'button', className: 'region-part', attrs: { role: 'tab', 'aria-selected': String(part === id) }, onclick: () => { part = id; app.changed(); } },
+        el('span', { textContent: label }),
+        counts[id] ? el('span', { className: 'part-count', textContent: String(counts[id]) }) : null)));
+    const body = { overview: overviewPart, places: placesPart, board: boardPart }[part](state, hero, r, i, here);
+    return card(pills, el('div', { className: 'region-body' }, flavor, ...body));
+  }
+
+  // Overview: what is done here, today's happening, travel, and the chapter once the dungeon is cleared.
+  function overviewPart(state, hero, r, i, here) {
+    const kids = [];
+    if (hero.level < r.levels[0]) kids.push(el('p', { className: 'region-warn' }, icon('skull'), el('span', { textContent: `Above ${hero.name}'s level (${hero.level}). Fights here pay more XP and end in the tavern far more often.` })));
+    const all = MONSTERS[r.id];
+    const met = all.filter((m) => hero.bestiary[m.id]).length;
+    const rareMet = RARES[r.id].filter((m) => hero.bestiary[m.id]).length;
+    const sitesDone = SITES[r.id].filter((s) => hero.siteClears?.[s.id]).length;
+    const qp = hero.questProgress[r.id];
+    const story = qp?.done ?? 0;
+    const clears = hero.dungeonClears[r.id] ?? 0;
+    const reg = REGULARS[r.id];
+    const regDone = Math.min(qp?.reg ?? 0, reg.beats.length);
+    kids.push(el('div', { className: 'ledger' },
+      ledgerLine('eye', 'Monsters met', `${met} of ${all.length}`, met, all.length),
+      ledgerLine('star', 'Rare ones', `${rareMet} of ${RARES[r.id].length}`, rareMet, RARES[r.id].length),
+      ledgerLine('scroll', 'Story quests', `${story} of ${STORY_QUESTS}`, story, STORY_QUESTS),
+      ledgerLine('flag', 'Lesser delves', `${sitesDone} of ${SITES[r.id].length}`, sitesDone, SITES[r.id].length),
+      ledgerLine('door', 'Dungeon', clears ? `Cleared ${times(clears)}` : 'Not cleared', clears ? 1 : 0, 1),
+      ledgerLine('heart', 'The regular', `${regDone} of ${reg.beats.length} jobs`, regDone, reg.beats.length)));
+    const news = happeningsOn(new Date())[r.id];
+    if (news) {
+      kids.push(el('div', { className: 'news-box' },
+        el('p', { className: 'news-name' }, icon('star'), el('span', { textContent: `Today: ${news.name}` })),
+        el('p', { className: 'news-effect', textContent: HAPPENING_EFFECT[news.kind] }),
+        el('p', { className: 'hint', textContent: news.text })));
+    }
+    const buttons = [];
+    if (!here) {
+      buttons.push(hero.travelTo === r.id
+        ? el('button', { className: 'btn', type: 'button', textContent: 'Cancel the journey', onclick: () => { orderTravel(hero, hero.region); app.changed(); } })
+        : el('button', { className: 'btn primary', type: 'button', onclick: () => { orderTravel(hero, r.id); app.changed(); } }, icon('boots'), el('span', { textContent: 'Travel here' })));
+    }
+    if (clears) {
+      const c = CHAPTERS[r.id];
+      buttons.push(el('button', { className: 'btn', type: 'button', onclick: () => showChapter(document.getElementById('game'), r.id, hero) }, icon('book'), el('span', { textContent: `Chapter ${c.n}: ${c.title}` })));
+    }
+    if (buttons.length) kids.push(el('div', { className: 'row region-actions' }, ...buttons));
+    if (!here) {
+      const hops = Math.max(1, Math.abs(i - REGION_INDEX[hero.region]));
+      const minutes = Math.round((hops * TRAVEL_SECONDS_PER_REGION) / 60 * 10) / 10;
+      kids.push(el('p', { className: 'hint', textContent: hero.travelTo === r.id
+        ? `${hero.name} sets off when the current task ends.`
+        : `About ${minutes} minutes on the road. ${hero.name} sets off when the current task ends.${hero.delve ? ' Leaving abandons the dungeon run in progress.' : ''}` }));
+    }
+    return kids;
+  }
+
+  // Places: the dungeon and the two lesser delves, one row each, with what each is about folded away.
+  function placesPart(state, hero, r, i, here) {
+    const target = here ? delveTarget(hero) : null;
+    const run = here && hero.delve ? hero.delve : null;
+    const after = REGIONS[i + 1];
+    const row = (place) => {
+      const isSite = !!place.site;
+      const clears = isSite ? hero.siteClears?.[place.id] ?? 0 : hero.dungeonClears[r.id] ?? 0;
+      const on = here && hero.focus === 'delve' && target === place;
+      const inRun = run && (run.site ?? null) === (isSite ? place.id : null);
+      const meta = el('p', { className: 'place-meta' },
+        el('span', { textContent: isSite ? 'Lesser delve' : 'Dungeon' }),
+        el('span', { textContent: `Level ${place.level}` }),
+        clears ? el('span', { className: 'meta-done' }, icon('check'), el('span', { textContent: `Cleared ${times(clears)}` })) : el('span', { textContent: 'Not cleared' }),
+        !clears && hero.level < place.level ? el('span', { className: 'meta-high', textContent: `Above ${hero.name}'s level` }) : null);
+      const runLine = inRun ? el('p', { className: 'place-run', textContent: run.room >= run.rooms ? `Run in progress: every room done, ${place.boss.name} is next.` : `Run in progress: room ${run.room + 1} of ${run.rooms}.` }) : null;
+      let btn = null;
+      if (here) {
+        btn = el('button', { className: 'btn delve-here', type: 'button', textContent: on ? 'Delving' : 'Delve here', onclick: () => { orderDelve(hero, isSite ? place.id : null); app.changed(); } });
+        btn.setAttribute('aria-pressed', String(on));
+      }
+      const about = isSite
+        ? `${place.about} Its keeper, ${place.boss.name}, gives a good piece of gear the first time. A lesser delve opens no road.`
+        : `${place.about} At the end: ${place.boss.name}. ${after ? (clears ? `Its first clear opened ${after.name}.` : `The first clear opens ${after.name}.`) : 'It is the last dungeon of the road.'}`;
+      const more = el('details', { className: 'place-more' }, el('summary', { textContent: 'About this place' }), el('p', { textContent: about }));
+      more.open = moreOpen.has(place.name);
+      more.addEventListener('toggle', () => { if (more.open) moreOpen.add(place.name); else moreOpen.delete(place.name); });
+      return el('div', { className: 'delve-place' + (isSite ? '' : ' dungeon') + (clears ? ' done' : '') },
+        el('div', { className: 'place-row' },
+          el('span', { className: 'place-icon' }, icon(isSite ? 'flag' : 'door')),
+          el('div', { className: 'place-text' }, el('p', { className: 'place-name', textContent: place.name }), meta, runLine),
+          btn),
+        more);
+    };
+    const kids = [row(DUNGEONS[r.id]), ...SITES[r.id].map(row)];
+    if (!here) kids.push(el('p', { className: 'hint', textContent: `Travel to ${mid(r.name)} to delve here.` }));
+    return kids;
+  }
+
+  // Quest board: today's errand, the quest in hand, the story, the regular.
+  function boardPart(state, hero, r, i, here) {
+    const kids = [];
+    const qp = hero.questProgress[r.id];
+    const questing = here && hero.focus === 'quest';
+    const inHand = questing && qp?.started ? currentQuest(hero) : null;
+    const questBtn = (label) => el('button', { className: 'btn primary', type: 'button', textContent: label, onclick: () => { setFocus(hero, 'quest'); app.changed(); } });
+    const news = happeningsOn(new Date())[r.id];
+    if (news) {
+      const ran = (hero.errands ?? []).includes(`${news.id}-${news.day}`);
+      kids.push(logCard({ glyph: 'star', region: r.id, today: true, done: ran,
+        kind: ran ? 'Errand, done today' : inHand?.errand ? 'Errand, in hand' : 'Errand, today only',
+        title: news.errand.title,
+        note: ran ? null : `${news.name}. First on the board, set at ${hero.name}'s own level, and pays a piece of gear.`,
+        action: here && !ran && !questing ? questBtn('Take it') : null }));
+    }
+    if (inHand && !inHand.errand) {
+      kids.push(logCard({ glyph: 'scroll', region: r.id, kind: inHand.story ? 'Story quest, in hand' : inHand.regular ? `For ${REGULARS[r.id].name}` : 'Odd job, in hand',
+        title: inHand.title, note: `Step ${Math.min(qp.step + 1, inHand.steps)} of ${inHand.steps}.`, have: qp.step, need: inHand.steps }));
+    }
+    const story = qp?.done ?? 0;
+    if (story >= STORY_QUESTS) {
+      kids.push(logCard({ glyph: 'check', region: r.id, kind: 'Story', title: `All ${STORY_QUESTS} story quests done`, note: hero.feats.includes(r.id) ? 'Feat earned: one bonus skill point.' : null }));
+    } else if (!(inHand?.story)) {
+      const ready = storyReady(hero, r.id);
+      kids.push(logCard({ glyph: ready ? 'scroll' : 'lock', region: r.id,
+        kind: ready ? 'Story quest, ready' : `Story quest ${story + 1} of ${STORY_QUESTS}`,
+        title: QUESTS[r.id][story].title,
+        note: ready ? (here ? (questing ? 'Next on the board.' : 'Order Quest to take it.') : `Travel to ${mid(r.name)} and order Quest.`) : `Opens at level ${storyOpensAt(r.id, story)}. Odd jobs until then.`,
+        have: story, need: STORY_QUESTS,
+        action: ready && here && !questing ? questBtn('Quest here') : null }));
+    }
+    const reg = REGULARS[r.id];
+    const regDone = Math.min(qp?.reg ?? 0, reg.beats.length);
+    kids.push(regDone < reg.beats.length
+      ? logCard({ glyph: 'heart', region: r.id, kind: 'A regular', title: `${reg.name}: job ${regDone + 1} of ${reg.beats.length}`, note: 'Every fourth odd job on the board here is theirs. After the last, they send a piece of gear.', have: regDone, need: reg.beats.length })
+      : logCard({ glyph: 'heart', region: r.id, kind: 'A regular', title: `${reg.name}: all ${reg.beats.length} jobs done`, note: 'They sent a piece of gear by way of thanks.', done: true }));
+    if (qp?.odd) kids.push(el('p', { className: 'hint', textContent: `Odd jobs done here: ${qp.odd}.` }));
+    return kids;
   }
 
   function update(state, hero) {
-    if (followed !== hero.id + hero.region) { followed = hero.id + hero.region; selected = hero.region; }
+    if (followed !== hero.id + hero.region) { followed = hero.id + hero.region; selected = hero.region; part = 'overview'; }
     if (!REGION_INDEX[selected] && selected !== REGIONS[0].id) selected = hero.region;
     const qp = hero.questProgress[selected];
-    const next = JSON.stringify([questLogKey(state, hero), riftRuleOn(new Date()).id,
-      hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.focus, selected, hero.dungeonClears, hero.feats.length,
-      qp?.done, qp?.step, qp?.odd, qp?.started, hero.delve?.room, hero.delve?.rooms, hero.rift?.floor, hero.stats.riftBest,
+    const word = barkeepWord(state, hero);
+    const next = JSON.stringify([questLogKey(state, hero), riftRuleOn(new Date()).id, part, word && !isSetAside(word.id) ? word.id : null,
+      hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.returning, hero.focus, selected, hero.dungeonClears, hero.feats.length,
+      qp?.done, qp?.step, qp?.odd, qp?.started, qp?.job?.title, qp?.errand?.id, hero.delve?.room, hero.delve?.rooms, hero.rift?.floor, hero.stats.riftBest,
+      hero.currentTask?.kind, hero.currentTask?.to, hero.knockedOutUntil != null,
       MONSTERS[selected].filter((m) => hero.bestiary[m.id]).length,
       RARES[selected].filter((m) => hero.bestiary[m.id]).length, hero.site, hero.siteClears, hero.delve?.site, qp?.reg, hero.errands?.length,
       dayOf(new Date()), hero.bountyDay, hero.bounty?.title, hero.bounty?.have,
@@ -372,21 +489,22 @@ export function mountMap(root, app) {
     walker.classList.remove('placed');
     frameNow = el('div', { className: 'map-frame' }, svgNow, walker);
     cardNow = details(state, hero);
-    root.replaceChildren(
-      el('h2', { className: 'view-title', textContent: 'Quests' }),
-      questLog(state, hero, goTo),
-      el('h3', { className: 'view-subtitle', textContent: 'The road from The Wobbly Griffin' }),
+    root.replaceChildren(...[
+      ...head(state, hero),
+      barkeep(state, hero),
       frameNow,
-      cardNow,
       orders(hero),
-      board(state, hero));
+      cardNow,
+      ...sheet.nodes].filter(Boolean));
     if (scrollToCard) { scrollToCard = false; requestAnimationFrame(() => cardNow?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
   }
 
-  // The quest log opens a region's card on the map.
-  function goTo(regionId) {
+  // The quest log opens a region's card on the map, at the part that shows the entry.
+  function goTo(regionId, at = 'overview') {
     selected = regionId;
+    part = at ?? 'overview';
     scrollToCard = true;
+    sheet.close();
     app.changed();
   }
 
@@ -446,6 +564,7 @@ export function mountMap(root, app) {
   function updateAll(state, hero) {
     update(state, hero);
     placeWalker(hero);
+    sheet.refresh(state, hero);
   }
   return { update: updateAll };
 }
