@@ -166,6 +166,40 @@ export const LOOT_LINES = {
   legendSpare: 'Found: {item}, again. The glass case at The Wobbly Griffin holds a better one already, so this one is sold for {gold} gp.',
 };
 
+// Sealed finds (the gear round): a piece better than the one worn arrives wrapped, and waits on the Hero
+// tab. The wrapping says where it came from, not what is in it. {name} is the hero, {from} the source.
+export const PARCEL_KINDS = {
+  bundle: { name: 'Bundle', a: 'a bundle', icon: 'bundle' },
+  chest: { name: 'Small chest', a: 'a small chest', icon: 'chest' },
+  coffer: { name: 'Sealed coffer', a: 'a sealed coffer', icon: 'coffer' },
+};
+export const PARCEL_TEXT = {
+  found: {
+    bundle: [
+      'Found: a bundle in oilcloth, tied with more string than it needs. {name} puts it aside to open later.',
+      'Found: a bundle wrapped in somebody\'s second-best cloak. {name} puts it aside to open later.',
+      'Found: a bundle, knotted in a way that suggests the owner meant it. {name} puts it aside to open later.',
+    ],
+    chest: [
+      'Found: a small chest, heavier than it looks. {name} puts it aside to open later.',
+      'Found: a small chest with a lock that has given up. {name} puts it aside to open later.',
+    ],
+    coffer: [
+      'Found: a coffer with a wax seal nobody has broken in a long time. {name} puts it aside to open later.',
+      'Found: a coffer, sealed, stamped, and very slightly warm. {name} puts it aside to open later.',
+    ],
+  },
+  waiting: 'Open it on the Hero tab, or {name} will in {hours} hours.',
+  // Better than what is worn, but something as good is already put aside for the same slot.
+  outdone: 'Found: {item}. Something at least as good is already put aside for later, so this is sold for {gold} gp.',
+  // When the hero opens it unasked: after the wait, or because too many were piling up.
+  alone: '{name} could not wait any longer and opened {a}.',
+  // The usual loot line begins "Found: ". Opened by the player, it begins this instead.
+  opened: 'Opened:',
+  lucky: 'A cut above what {from} usually gives.',
+  from: { roam: 'a monster on the road', rare: 'a rare monster', elusive: 'an elusive beast', room: 'a dungeon room', odd: 'an odd job', quest: 'a quest', chest: 'a chest', keeper: 'a keeper', boss: 'a boss' },
+};
+
 // Level milestones on the sprite (design doc, "Hero visuals"). {name} is the hero, {title} the
 // title that comes with the emblem.
 export const TITLES = { fighter: 'Knight of the Taproom', wizard: 'Magister', rogue: 'Person of Interest', cleric: 'Canon of the Griffin', barbarian: 'Thane of the Snug', ranger: 'Verderer of the Yard' };

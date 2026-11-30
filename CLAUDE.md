@@ -28,7 +28,9 @@ Rob is the game designer and does not write code.
   Long gaps run task by task, not second by second. Random numbers come from a seeded generator
   stored in the save. It returns a list of events; the Chronicle and "While you were away" use that list.
 - `js/rules.js`, `tasks.js`, `hero.js`, `skills.js`, `loot.js` the systems `sim.js` calls. `loot.js` makes,
-  judges, equips, and sells gear; `loot()` in `tasks.js` is the one place a piece arrives. `tasks.js` also holds
+  judges, equips, and sells gear; `loot()` in `tasks.js` is the one place a piece is made, and it hands the piece to
+  `deliver` in `js/parcels.js` (sealed finds: `openParcel`, `openAll`, `openDue`; `handOver` puts a piece on or sells
+  it). `js/ui/reveal.js` is the card that shows what came out. `tasks.js` also holds
   the player's standing orders (`setFocus`, `orderTravel`, `payCleric`); `skills.js` and `hero.js` hold the
   growth choices (`learnSkill`, `chooseSubclass`, `respec`, `raiseAbility`)
 - `js/tavern.js` the tavern and legacy: upgrades (`buyUpgrade`, `tavernMods`), the trophy wall, the roster
@@ -112,7 +114,8 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is exploring, renown, and the streak (below); before that, the Quests tab tidied (map first, a three-part region
+  work is the gear round (sealed finds, aimed and lucky pieces, the gear score: below); before that, exploring, renown,
+  and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
   delves, the notice board, happenings).
@@ -601,6 +604,54 @@ nothing explored, and no renown).
   1.62 at level 10, 2.76 at 15, 3.49 at 20; at the end 57% Legendary). Rob accepted a small speed-up.
 - Spec departures to raise with Rob: none of this is in the design doc. Exploring and renown are per hero (the sign's
   emblems are the tavern's). Found jobs left in old regions stay on that region's board but leave the quest log.
+
+## The gear round: sealed finds, aimed and lucky pieces, the gear score (waiting on Rob's phone test)
+Rob found upgrades rare and asked for them to feel more regular. From a list of ideas he picked four: drops aimed at the
+weakest slot, lucky pieces, showing before and after (with a gear score and "new" marks), and unopened finds. Not in the
+design doc. No save version change (still 8): `parcelFields` in `js/state.js` drops unreadable parcels and marks.
+- Aimed finds (`LOOT.aim` 0.4, `rollItem` in `js/loot.js`): a piece with no slot given goes to `weakestSlot` 40% of the
+  time, any open slot the rest.
+- Lucky pieces (`LOOT.lucky` 0.06): "a cut above", a rarity step and a level better than its source gives, but luck never
+  makes a Legendary (`luckyTierCap` 3), so monsters on the road still never drop one. `rollItem` returns `lucky`; the
+  parcel keeps it, and the reveal card and the Chronicle say "A cut above what a rare monster usually gives."
+- Sealed finds (`js/parcels.js`, `PARCEL` in `js/rules.js`): a piece better than the one worn, and better than anything
+  already waiting for that slot, is wrapped (a bundle from monsters, rooms, and odd jobs; a small chest from quests, chests,
+  and keepers; a coffer from bosses and named Legendaries: `parcelKind`) and kept in `hero.parcels`. Anything else is sold on
+  the spot as before; a piece better than the worn one but not than a waiting one is sold with its own line
+  (`PARCEL_TEXT.outdone`). The player opens one (`openParcel`) or all (`openAll`) on the Hero tab; left 4 hours of the
+  hero's own time, the hero opens it (`openDue`, called by `advance` after every task); past 10 waiting, the oldest opens at
+  once. A piece is judged again when opened. Events: `parcel` (sealed, a plain chime when seen live, a gold chest in the
+  scene) and `loot` with `opened` ('player' or 'alone') and `lucky`. Chronicle kind `parcel`; opened lines begin
+  "Opened:" or "{name} could not wait any longer and opened a bundle. Inside: ...". `PARCEL.seal` is switched off at the
+  top of `tools/check-sim.mjs` for the older checks, which watch pieces go on as found, and on for this round's checks.
+- The gear score (`gearScore` in `js/loot.js`): ten times the summed power of everything worn (0 for the starting kit, 537
+  for Legendaries of level 20 everywhere). Shown under the gold on the Hero tab, on the Stats tab's "All told" card, and
+  before and after on the reveal card.
+- Before and after (`compareStats` in `js/loot.js`): each number of the slot that changed, "Every roll +2 → +3", in green,
+  or red when it went down (a newer piece of a lower level can pay criticals a little less). On the reveal card, and on the
+  Stats tab's slot cards marked "New".
+- "New" marks: `hero.newGear` holds, for each slot changed since the Stats tab's Gear section last showed it, the piece
+  worn before. The Stats tab and its Gear pill carry a count; showing the section clears it from the save, and the marks
+  stay on screen until the player leaves (`noteSeen` in `js/ui/gear.js`). The Hero tab's badge counts the waiting parcels
+  plus any choice on the road.
+- Screens: the Hero tab's "finds to open" panel under the task bar (a button for each parcel with the time until it opens
+  itself, and "Open them all"); the reveal card (`js/ui/reveal.js`); the away card's "Sealed finds" and "Waiting to be
+  opened"; three new icons (bundle, chest, coffer).
+- What it did to how often gear improves (my 40-hero script, the standard road, the hero opening nothing): 104 upgrades a
+  career (118 before), the longest wait for one 44 hours (84 before). The count does not rise because gear power is only
+  rarity and level, so each slot can improve about once per hero level whatever the drops; aiming and luck spread the
+  upgrades out and let ordinary road finds win more often (rare monsters' pieces 4.1% to 5.1% worn), and holding finds for
+  4 hours lets a few be overtaken before they open. A player who opens finds as they come sees about what the old rules
+  gave, with the dry spells shortened. Level 20 pace: unchanged (18.9 days in that script under old and new rules).
+  `node tools/simulate.mjs 250`: median level 20 at 19.6 days (10th to 90th: 17.8 to 21.9; 19.7 before), all 250 clear the
+  Hoard, levels 5 to 20 within 10% of target (level 3 +14%).
+- The real lever for more upgrades, offered to Rob and not built: a finer grain of gear power (a quality grade within each
+  rarity), so a slot can improve more than once a level.
+- `node tools/check-sim.mjs` (362 checks) adds 15: aiming, luck and its cap, the gear score, before and after, sealing,
+  every waiting parcel beating the one before, opening one and all, the hero opening after the wait, the pile's limit, the
+  away card's counts, determinism, the save string, and mending.
+- Spec departures to raise with Rob: none of this is in the design doc. A better piece no longer goes on the moment it is
+  found; the hero waits up to 4 hours for the player to open it.
 
 ## The Quests tab tidied (waiting on Rob's phone test)
 Rob found the tab cluttered (about 4.7 phone screens, the map below a screen-long quest log). He approved a clickable

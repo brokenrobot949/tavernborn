@@ -17,7 +17,7 @@ import { RACES, RACE_TRAITS } from '../../data/races.js';
 import { CLASSES } from '../../data/classes.js';
 import { ABILITIES, ABILITY_NAMES, mod } from '../rules.js';
 import { GEAR_SLOTS } from '../../data/loot.js';
-import { describe, describeAll, flavorOf } from '../loot.js';
+import { describe, describeAll, flavorOf, gearScore, compareStats } from '../loot.js';
 import { LOOT, MASTERY, masteryRank } from '../rules.js';
 import { RARES, RARE_LIST, MASTERY_TEXT } from '../../data/rares.js';
 import { SITES, SITE_LIST } from '../../data/sites.js';
@@ -60,12 +60,31 @@ export function mountGear(root, app) {
   // ----- gear -----
   const portrait = el('canvas', { className: 'paperdoll', attrs: { 'aria-label': 'Your hero in their gear' } });
   let lookKey = '';
+  // The slots marked new (the gear round): `hero.newGear` holds, for each slot changed since the Gear section
+  // last showed it, the piece worn before. Once shown it is cleared from the save, and the marks stay here
+  // until the player leaves the section or the tab (a gap in the once-a-second redraws).
+  let shownNew = {};
+  let shownFor = null;
+  let lastLook = 0;
+  function noteSeen(hero) {
+    const now = performance.now();
+    const looking = !root.hidden && !gearPage.hidden;
+    if (!looking || now - lastLook > 1500 || shownFor !== hero.id) shownNew = {};
+    shownFor = hero.id;
+    if (looking) {
+      lastLook = now;
+      for (const [k, v] of Object.entries(hero.newGear ?? {})) if (!(k in shownNew)) shownNew[k] = v;
+      if (Object.keys(hero.newGear ?? {}).length) hero.newGear = {};
+    }
+    tabs.badge('gear', Object.keys(hero.newGear ?? {}).length || '');
+  }
   function drawGear(state, hero) {
+    noteSeen(hero);
     const look = heroSpriteLook(hero);
     const lk = JSON.stringify(look);
     if (lk !== lookKey) { lookKey = lk; drawStill(portrait, look, { facing: 'down', scale: 2 }); }
     const wispOpen = unlockedAt(state, WISP_RANK) && hero.level >= WISP_LEVEL;
-    if (!changed('gear', [hero.id, hero.gear, hero.level, hero.enchants, wispOpen, hero.wisp])) return;
+    if (!changed('gear', [hero.id, hero.gear, hero.level, hero.enchants, wispOpen, hero.wisp, shownNew])) return;
     const slots = GEAR_SLOTS.map((slot) => {
       const item = hero.gear[slot.id];
       if (!item) {
@@ -78,11 +97,19 @@ export function mountGear(root, app) {
       const tier = TIERS[item.tier];
       const flavor = flavorOf(item);
       const ench = enchantOn(hero, slot.id);
-      const card = el('li', { className: `slot-card t${item.tier}${item.legend ? ' named' : ''}` },
-        el('div', { className: 'slot-head' }, el('span', { className: 'slot-icon' }, icon(slot.id)), el('span', { className: 'slot-name', textContent: slot.name })),
+      const isNew = slot.id in shownNew;
+      const was = shownNew[slot.id] ?? null;
+      const changes = isNew ? compareStats(slot.id, was, item) : [];
+      const card = el('li', { className: `slot-card t${item.tier}${item.legend ? ' named' : ''}${isNew ? ' new' : ''}` },
+        el('div', { className: 'slot-head' }, el('span', { className: 'slot-icon' }, icon(slot.id)), el('span', { className: 'slot-name', textContent: slot.name }), isNew ? el('span', { className: 'new-chip', textContent: 'New' }) : null),
         el('p', { className: 'slot-item', textContent: item.name }),
         el('span', { className: 'rarity-chip', textContent: `${tier.name} · Level ${item.level}${item.forge ? ` · Reforged ${['', 'once', 'twice', 'three times'][item.forge]}` : ''}` }),
         el('p', { className: 'slot-does', textContent: sentence(describe(slot.id, item)) }),
+        // A new piece: what it replaced, and each number that changed, as a line of its own.
+        isNew ? el('div', { className: 'slot-new' },
+          el('p', { className: 'slot-was', textContent: was ? `Was ${was.name} (${TIERS[was.tier].name}, level ${was.level}).` : 'The slot was empty.' }),
+          changes.length ? el('ul', { className: 'slot-changes' }, ...changes.map((c) => el('li', {},
+            `${c.label}: ${c.from} → `, el('strong', { className: c.up ? 'up' : 'down', textContent: c.to })))) : null) : null,
         ench ? el('p', { className: 'slot-ench' }, icon('spark'), el('span', { textContent: `${ENCHANT_TEXT[ench].name}: ${ENCHANT_TEXT[ench].does}.` })) : null,
         flavor ? el('p', { className: 'slot-flavor', textContent: flavor }) : null);
       card.style.setProperty('--tier', tier.color);
@@ -93,6 +120,7 @@ export function mountGear(root, app) {
     const doll = el('div', { className: 'doll-card' },
       el('div', { className: 'doll-frame' }, portrait),
       el('div', { className: 'doll-side' },
+        el('p', { className: 'doll-score' }, el('span', { textContent: 'Gear score' }), el('strong', { textContent: num(gearScore(hero)) })),
         el('p', { className: 'doll-title', textContent: 'All told' }),
         total.length
           ? el('ul', { className: 'bonus-chips' }, ...total.map((t) => el('li', { textContent: capital(t) })))
@@ -117,7 +145,7 @@ export function mountGear(root, app) {
       el('ul', { className: 'slot-grid' }, ...slots),
       key,
       el('details', { className: 'panel how' }, el('summary', { textContent: 'How gear works' }),
-        el('p', { className: 'hint', textContent: 'Gear looks after itself. A better piece goes on the moment it is found and everything else is sold. Better means rarer, or the same rarity at a higher level. Rarity sets the size of a piece\'s bonus and its look on the hero; level adds a little on top. Monsters drop gear rarely and a rare monster always, every finished quest pays one piece, and dungeon bosses drop the best. Each dungeon also has one named Legendary. The smith at the tavern can reforge a piece, or enchant a slot.' })));
+        el('p', { className: 'hint', textContent: 'Gear looks after itself. A piece better than the one worn arrives sealed, in a bundle, a small chest, or a coffer, and waits on the Hero tab to be opened; left alone, the hero opens it after four hours. Everything else is sold on the spot. Better means rarer, or the same rarity at a higher level. Rarity sets the size of a piece\'s bonus and its look on the hero; level adds a little on top. Monsters drop gear rarely and a rare monster always, every finished quest pays one piece, and dungeon bosses drop the best. Now and then a piece goes to the slot that needs it most, and now and then one is a cut above: a rarity step and a level better than where it came from. Each dungeon also has one named Legendary. The gear score adds up everything worn: ten for each step of rarity, a little more for level. The smith at the tavern can reforge a piece, or enchant a slot.' })));
   }
 
   // ----- ability scores -----

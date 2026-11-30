@@ -16,6 +16,7 @@ import { checkDeeds } from './deeds.js';
 import { restWaiting, useRest, mentorWord } from './tavern.js';
 import { noteBounty } from './board.js';
 import { afterWork } from './explore.js';
+import { openDue } from './parcels.js';
 
 export function advance(state, seconds) {
   const events = [];
@@ -39,6 +40,7 @@ export function advance(state, seconds) {
       afterWork(state, hero, task, events, from); // exploring the region and renown there
       afterTask(state, hero, task, events); // choices on the road, and boons running out
       mentorWord(state, hero, events); // once a day of the hero's own, word from a mentor in the Hall
+      openDue(state, hero, events); // a sealed find left long enough is opened by the hero
       checkDeeds(hero, events);
       noteCareer(hero); // how the day stands, for the Stats tab's charts
       useRest(hero, task, step);
@@ -53,7 +55,7 @@ export function summarize(events) {
   const s = {
     tasks: 0, xp: 0, gold: 0, natural20s: 0, natural1s: 0, knockouts: 0, potions: 0, levels: [], newMonsters: [], knockedOutBy: [],
     quests: [], oddJobs: 0, feats: [], clears: [], chapters: [], opened: [], arrived: [], runsLost: 0, confidence: [], moves: 0,
-    found: 0, upgrades: [], soldFor: 0, trophies: [], paragon: [], riftFloors: 0, choicesAlone: 0, deeds: [],
+    found: 0, upgrades: [], soldFor: 0, sealed: 0, openedAlone: 0, trophies: [], paragon: [], riftFloors: 0, choicesAlone: 0, deeds: [],
     rares: [], sites: [], bounties: 0, mastery: 0, errands: [],
     places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0,
   };
@@ -89,7 +91,8 @@ export function summarize(events) {
     else if (e.type === 'sitecleared') s.sites.push(e.site);
     else if (e.type === 'bounty') s.bounties += 1;
     else if (e.type === 'mastery') s.mastery += 1;
-    else if (e.type === 'loot') { s.found += 1; s.soldFor += e.gold; if (e.equipped) s.upgrades.push({ slot: e.slot, tier: e.tier, name: e.name }); }
+    else if (e.type === 'parcel') s.sealed += 1;
+    else if (e.type === 'loot') { if (e.opened === 'alone') s.openedAlone += 1; s.found += 1; s.soldFor += e.gold; if (e.equipped) s.upgrades.push({ slot: e.slot, tier: e.tier, name: e.name }); }
   }
   return s;
 }

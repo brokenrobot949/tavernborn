@@ -1003,3 +1003,60 @@ button.log-entry:active { background: #f6efdc; }
 .boon.streak-chip .icon { color: #a8946f; }
 .boon.streak-chip.hot { background: #fde9d2; border-color: #e39a5a; color: #6a2a0c; }
 .boon.streak-chip.hot .icon { color: #d8572a; }
+
+/* ----- The gear round: sealed finds on the Hero tab, the reveal card, the gear score, new pieces ----- */
+.hero-purse { text-align: right; }
+.hero-purse .hero-gold { margin: 0; }
+.hero-score { margin: 0; font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+.panel.parcels { border-color: #c9962e; box-shadow: inset 4px 0 0 #c9962e; background: linear-gradient(170deg, #fdf1d2, var(--panel) 60%); }
+.panel.parcels h3 { display: flex; align-items: center; gap: 8px; color: #6a4810; }
+.panel.parcels h3 .icon { color: #c9962e; }
+.panel.parcels .row { margin-top: 8px; }
+.panel.parcels .row .btn { flex: 1; }
+.parcel-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 6px; }
+.parcel { min-height: 92px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 8px 4px; border-radius: 10px; border: 2px solid #c9962e; background: radial-gradient(circle at 50% 35%, #fff6dc, #f3dca2); color: #4a3008; font: inherit; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(120, 80, 10, 0.25); animation: parcel-wait 3s ease-in-out infinite; }
+.parcel:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(120, 80, 10, 0.25); }
+.parcel.coffer { border-color: #a0522d; background: radial-gradient(circle at 50% 35%, #ffe9cf, #e8b98a); }
+.parcel-icon .icon { width: 34px; height: 34px; color: #8a5a10; }
+.parcel.coffer .parcel-icon .icon { color: #8a3010; }
+.parcel-name { font: 700 0.85rem var(--display); }
+.parcel small { font-size: 0.68rem; color: #7a5a2a; text-align: center; line-height: 1.2; }
+@keyframes parcel-wait { 0%, 86%, 100% { transform: none; } 90% { transform: rotate(-4deg); } 94% { transform: rotate(4deg); } }
+.loot-drop.sealed .piece { background: radial-gradient(#fff6dc, #e0b040 70%); }
+
+.reveal-overlay .card { max-width: 440px; border: 2px solid var(--tier); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 0 28px color-mix(in srgb, var(--tier) 55%, transparent); }
+.reveal h2 { margin: 0; }
+.reveal-score { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border-radius: 8px; background: linear-gradient(135deg, #3a2c1e, #2b2118); color: var(--parchment); }
+.reveal-score .rs-label { flex: 1; font: 700 0.95rem var(--display); color: #f6dc8c; }
+.reveal-score .rs-from { opacity: 0.75; }
+.reveal-score .rs-to { font-size: 1.25rem; }
+.reveal-score .rs-gain { padding: 0 7px; border-radius: 9px; background: #4caf50; color: #10210c; font-weight: 700; font-size: 0.8rem; }
+.reveal-list { display: grid; gap: 8px; }
+.reveal-piece { animation: reveal-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.reveal-piece.passed { opacity: 0.75; }
+.reveal-head { display: flex; align-items: center; gap: 8px; }
+.reveal-head > div { min-width: 0; }
+.reveal-slot { margin: 0; font-size: 0.72rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; }
+.reveal-name { margin: 0; font: 700 1.05rem/1.2 var(--display); overflow-wrap: anywhere; }
+.reveal-piece.t0 .rarity-chip, .reveal-piece.t1 .rarity-chip, .reveal-piece.t4 .rarity-chip { color: #1e1710; }
+.reveal-lucky { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.8rem; font-weight: 600; color: #2e6a1a; }
+.reveal-lucky .icon { width: 16px; height: 16px; flex: none; }
+.reveal-was, .slot-was { margin: 0; font-size: 0.8rem; color: var(--ink-soft); }
+.slot-was { font-size: 0.74rem; }
+.reveal-changes { display: grid; gap: 2px; margin: 2px 0 0; padding: 0; list-style: none; }
+.reveal-changes li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: baseline; font-size: 0.85rem; }
+.reveal-changes .rc-from { color: var(--ink-soft); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, 0.3); }
+.rc-arrow { color: #8a6a2a; }
+.reveal-changes .rc-to { color: #1d6a12; }
+.reveal-changes .rc-to.down { color: #a3341f; }
+.slot-new { display: grid; gap: 3px; padding: 6px 0 0; border-top: 1px dashed color-mix(in srgb, #e0b040 70%, transparent); }
+.slot-changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; font-size: 0.74rem; color: var(--ink-soft); }
+.slot-changes strong.up { color: #1d6a12; }
+.slot-changes strong.down { color: #a3341f; }
+@keyframes reveal-pop { 0% { opacity: 0; transform: scale(0.6) rotate(-2deg); } 100% { opacity: 1; transform: none; } }
+
+.doll-score { display: flex; align-items: baseline; gap: 8px; margin: 0; color: #d8cbb2; font-size: 0.8rem; }
+.doll-score strong { font: 700 1.4rem var(--display); color: #f6dc8c; }
+.slot-card.new { box-shadow: 0 0 0 2px #e0b040, 0 0 12px rgba(224, 176, 64, 0.55); }
+.new-chip { margin-left: auto; padding: 0 7px; border-radius: 9px; background: #e0b040; color: #2b1a0c; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .parcel, .reveal-piece { animation: none; } }

@@ -226,7 +226,20 @@ export const LOOT = {
   shift: { roam: -1.6, odd: -1.1, room: -0.9, quest: -0.8, chest: -0.5, boss: -0.2, rare: -1.3, elusive: -0.8, keeper: -0.6 },
   luck: 1,
   legend: 0.15, // chance that a beaten boss also gives up its dungeon's named Legendary
+  // After the gear round: so that ordinary finds can win too. `aim` is the chance that a piece goes to
+  // the slot that needs it most (as a story quest's always does) rather than any slot. `lucky` is the
+  // chance that a piece is "a cut above": a rarity step and a level better than its source gives, but
+  // never made Legendary by luck (those still come from bosses, quests at the top, and chests).
+  aim: 0.4,
+  lucky: 0.06,
+  luckyTierCap: 3,
 };
+// Sealed finds (the gear round). A piece better than the one worn arrives sealed, in a bundle, a small
+// chest, or a coffer, and waits on the Hero tab to be opened. Anything else is sold on the spot as
+// before. If nobody opens it, the hero does after `wait` seconds of their own time; past `max` waiting,
+// the oldest is opened at once. `seal` is only switched off by tools/check-sim.mjs, for the older checks
+// that watch pieces go on the moment they are found.
+export const PARCEL = { wait: 4 * 3600, max: 10, seal: true };
 // What a piece sells for: more with its level, doubling with each rarity step.
 export const sellPrice = (item) => (5 + 2 * item.level) * 2 ** item.tier;
 

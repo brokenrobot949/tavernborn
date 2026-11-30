@@ -42,6 +42,8 @@ export function showAway(root, { seconds, summary: s, hero }) {
     s.confidence.length ? item('Change of plan', `Roaming to rebuild confidence after ${dungeons(s.confidence)}`) : null,
     s.found ? item('Gear found', `${num(s.found)} piece${s.found === 1 ? '' : 's'}, ${worn.length} better than what was worn`) : item('Gear found', 'None'),
     worn.length ? item('Now wearing', best) : null,
+    s.sealed ? item('Sealed finds', `${num(s.sealed)}${s.openedAlone ? `; ${num(s.openedAlone)} opened by ${hero.name} along the way` : ''}`) : null,
+    hero.parcels?.length ? item('Waiting to be opened', `${num(hero.parcels.length)}, on the Hero tab`) : null,
     s.found ? item('Sold', `${num(s.soldFor)} gp for the rest`) : null,
     s.potions ? item('Potions drunk', num(s.potions)) : null,
     s.newMonsters.length ? item('New in the Bestiary', names(s.newMonsters)) : null,

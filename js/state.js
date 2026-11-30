@@ -6,7 +6,7 @@ import { RACES } from '../data/races.js';
 import { SKILLS_REWRITTEN } from '../data/chronicle.js';
 import { CLASSES } from '../data/classes.js';
 import { REGION_BY_ID, START_REGION } from '../data/regions.js';
-import { chronicle, ADVENTURE_FIELDS, GROWTH_FIELDS, LEGACY_FIELDS, ROAD_FIELDS, EXPLORE_FIELDS, LATE_FIELDS, WORLD_FIELDS, STATS, abilityPointsBy } from './hero.js';
+import { chronicle, ADVENTURE_FIELDS, GROWTH_FIELDS, LEGACY_FIELDS, ROAD_FIELDS, EXPLORE_FIELDS, LATE_FIELDS, WORLD_FIELDS, PARCEL_FIELDS, STATS, abilityPointsBy } from './hero.js';
 import { PLACES, PLACE_BY_ID } from '../data/places.js';
 import { exploreTotal } from './explore.js';
 import { SITE_BY_ID } from '../data/sites.js';
@@ -15,7 +15,7 @@ import { CHOICE_BY_ID } from '../data/road.js';
 import { DEED_BY_ID } from '../data/deeds.js';
 import { BOONS, REST, SMITH, ENCHANTS } from './rules.js';
 import { startingGear, startingCloak, SLOT_IDS, MAX_TIER } from './loot.js';
-import { LEGENDARIES } from '../data/loot.js';
+import { LEGENDARIES, PARCEL_KINDS } from '../data/loot.js';
 import { SKILL_BY_ID, BRANCH_BY_ID, soundSkills } from './skills.js';
 import { MAX_LEVEL, MAX_HEROES, PAST_CURVES, LOOT, TAVERN, xpForLevel, legacyFor } from './rules.js';
 import { paragonRank, cleanTavernName, signOf } from './tavern.js';
@@ -205,6 +205,33 @@ function worldFields(h) {
   for (const qp of Object.values(h.questProgress ?? {})) if (qp?.job?.place && !h.placeJobs.includes(qp.job.place)) { qp.job = null; qp.started = false; qp.step = 0; }
 }
 
+// The gear round (no version change): sealed finds and the slots marked new. A parcel or mark that cannot be
+// read is dropped; a hero from an older save starts with none.
+const cleanItem = (it, slot) => {
+  if (!it || typeof it !== 'object' || !Number.isInteger(it.tier) || it.tier < 0 || it.tier > MAX_TIER || typeof it.name !== 'string' || !it.name) return null;
+  const out = { tier: it.tier, level: Math.max(1, Math.min(MAX_LEVEL, Math.floor(it.level) || 1)), name: it.name };
+  if (LEGENDARIES[it.legend]?.slot === slot) out.legend = it.legend;
+  const forge = Math.min(SMITH.forgeMax, Math.floor(Number(it.forge) || 0));
+  if (forge > 0) out.forge = forge;
+  return out;
+};
+function parcelFields(h) {
+  for (const [key, value] of Object.entries(PARCEL_FIELDS())) h[key] ??= value;
+  h.parcels = (Array.isArray(h.parcels) ? h.parcels : []).map((p) => {
+    const item = p && SLOT_IDS.includes(p.slot) ? cleanItem(p.item, p.slot) : null;
+    if (!item || !PARCEL_KINDS[p.kind] || typeof p.source !== 'string' || !Number.isFinite(p.at)) return null;
+    return { slot: p.slot, item, kind: p.kind, source: p.source, lucky: p.lucky === true, at: p.at };
+  }).filter(Boolean).sort((a, b) => a.at - b.at);
+  const marks = {};
+  for (const id of Object.keys(h.newGear && typeof h.newGear === 'object' ? h.newGear : {})) {
+    if (!SLOT_IDS.includes(id)) continue;
+    const was = h.newGear[id];
+    if (was === null) marks[id] = null;
+    else if (cleanItem(was, id)) marks[id] = cleanItem(was, id);
+  }
+  h.newGear = marks;
+}
+
 // Bring an older or partial save up to the current shape, or throw if it is not a save at all.
 export function migrate(save) {
   if (!save || typeof save !== 'object' || !Array.isArray(save.heroes)) throw new Error('That is not a Tavernborn save.');
@@ -224,6 +251,7 @@ export function migrate(save) {
     exploreFields(h);
     lateFields(h);
     worldFields(h);
+    parcelFields(h);
     if (!['roam', 'quest', 'delve', 'rift'].includes(h.focus) || (h.focus === 'rift' && h.level < MAX_LEVEL)) h.focus = 'roam';
     // XP never sits below the hero's own level, whatever happened to the curve.
     h.xp = Math.max(Number(h.xp) || 0, xpForLevel(Math.min(h.level, MAX_LEVEL)));

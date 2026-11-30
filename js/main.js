@@ -126,12 +126,19 @@ function render() {
   if (!screen || !hero) return;
   for (const id of shownTabs()) screen.views[id].update(save, hero);
   // The badge on the Skills tab: skill points, a subclass, or ability points waiting to be spent.
-  // The badge on the Hero tab: a meeting on the road, waiting for word.
+  // The badge on the Hero tab: a meeting on the road waiting for word, and sealed finds waiting to be opened.
+  // The badge on the Stats tab: slots with a new piece that the Gear section has not shown yet.
   const heroBtn = screen.buttons.hero;
-  const meeting = hero.choice ? '1' : '';
-  if (heroBtn.dataset.badge !== meeting) {
-    heroBtn.dataset.badge = meeting;
-    heroBtn.setAttribute('aria-label', meeting ? 'Hero, a choice waiting' : 'Hero');
+  const meeting = (hero.choice ? 1 : 0) + (hero.parcels?.length ?? 0);
+  if (heroBtn.dataset.badge !== String(meeting || '')) {
+    heroBtn.dataset.badge = meeting || '';
+    heroBtn.setAttribute('aria-label', meeting ? `Hero, ${meeting} waiting` : 'Hero');
+  }
+  const fresh = Object.keys(hero.newGear ?? {}).length;
+  const statsBtn = screen.buttons.gear;
+  if (statsBtn.dataset.badge !== String(fresh || '')) {
+    statsBtn.dataset.badge = fresh || '';
+    statsBtn.setAttribute('aria-label', fresh ? `Stats, ${fresh} new` : 'Stats');
   }
   const waiting = pending(hero).total;
   const skills = screen.buttons.skills;

@@ -137,6 +137,8 @@ export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {
 // What the streak, exploring, and renown keep on a hero (js/streak.js, js/explore.js): the streak { n, best,
 // charm }, points explored and renown by region, places found by region (a count), and found jobs not yet done.
 export const WORLD_FIELDS = () => ({ streak: { n: 0, best: 0, charm: false }, explore: {}, renown: {}, found: {}, placeJobs: [] });
+// The gear round: sealed finds waiting to be opened (js/parcels.js), and the slots changed since the Stats tab last showed them.
+export const PARCEL_FIELDS = () => ({ parcels: [], newGear: {} });
 
 // The career, for the Stats tab's charts. `noteCareer` is called by `advance` after every task, so each day
 // keeps how it ended; `noteLevel` when a level is reached.
@@ -184,6 +186,7 @@ export function createHero(state, { name, race, cls, appearance, baseScores }) {
     ...EXPLORE_FIELDS(),
     ...LATE_FIELDS(),
     ...WORLD_FIELDS(),
+    ...PARCEL_FIELDS(),
     bestiary: {},
     feats: [],
     stats: { ...STATS },

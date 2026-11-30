@@ -28,6 +28,10 @@ import { answerChoice, optionCost, canAfford, festivalOn } from '../road.js';
 import { activeBoons } from '../boons.js';
 import { streakTier, tierName } from '../streak.js';
 import { titled } from '../deeds.js';
+import { openParcel, openAll, parcelLeft } from '../parcels.js';
+import { gearScore } from '../loot.js';
+import { PARCEL_KINDS } from '../../data/loot.js';
+import { showReveal } from './reveal.js';
 
 const STAGE_H = 70; // sprite pixels; the scene is this tall times 4
 const SHOWN_LINES = 80;
@@ -104,7 +108,7 @@ const LINE_LOOK = {
   boss: ['dungeon', 'crown'], cleared: ['dungeon', 'door'], chapter: ['dungeon', 'book'], unlock: ['dungeon', 'flag'], trophy: ['dungeon', 'trophy'],
   questdone: ['quest', 'scroll'], quest: ['quest', 'scroll'],
   travel: ['road', 'boots'], arrive: ['road', 'pin'],
-  upgrade: ['loot', 'trinket'], sold: ['sold', 'coin'],
+  upgrade: ['loot', 'trinket'], sold: ['sold', 'coin'], parcel: ['loot', 'chest'],
   potion: ['heal', 'potion'], recovered: ['heal', 'heart'],
   tavern: ['tavern', 'mug'], rift: ['rift', 'vortex'],
   story: ['story', 'book'], confidence: ['story', 'eye'], bestiary: ['story', 'eye'],
@@ -174,6 +178,7 @@ export function mountHero(root, app) {
   const name = el('h2', { className: 'hero-name' });
   const sub = el('p', { className: 'hero-sub' });
   const gold = el('p', { className: 'hero-gold' });
+  const score = el('p', { className: 'hero-score', title: 'Gear score: everything worn, added up' });
   const bar = (label, cls) => {
     const fill = el('i');
     const text = el('span', { className: 'bar-num' });
@@ -204,6 +209,45 @@ export function mountHero(root, app) {
   const choiceBox = el('div', { className: 'panel choice', hidden: true },
     el('h3', {}, icon('signpost'), el('span', { textContent: 'On the road' })), choiceText, choiceRow, choiceNote);
   let choiceKey = '';
+  // Sealed finds waiting to be opened (js/parcels.js): one button each, and Open them all.
+  const parcelRow = el('div', { className: 'parcel-row' });
+  const parcelNote = el('p', { className: 'hint' });
+  const parcelTitle = el('span', {});
+  const openAllBtn = el('button', { className: 'btn primary', type: 'button', textContent: 'Open them all' });
+  const parcelBox = el('div', { className: 'panel parcels', hidden: true },
+    el('h3', {}, icon('chest'), parcelTitle), parcelRow, el('div', { className: 'row' }, openAllBtn), parcelNote);
+  let parcelKey = '';
+  let parcelTimes = []; // [parcel, the node that shows its time left]
+  const gameRoot = () => root.closest('#game') ?? document.body;
+  const reveal = (results, events) => {
+    const best = results.filter((r) => r?.equipped).reduce((t, r) => Math.max(t, r.item.tier), -1);
+    if (best >= 0) sfx('loot', best); else if (events.length) sfx('coins');
+    showReveal(gameRoot(), results);
+    app.changed();
+  };
+  openAllBtn.onclick = () => { if (!current) return; const events = []; reveal(openAll(current.state, current.hero, events), events); };
+  const shortTime = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.max(1, Math.ceil(s / 60))} min`);
+  function drawParcels(hero) {
+    const list = hero.parcels ?? [];
+    const key = hero.id + '|' + list.map((p) => p.at + p.kind).join();
+    if (key !== parcelKey) {
+      parcelKey = key;
+      parcelBox.hidden = !list.length;
+      parcelTimes = [];
+      parcelRow.replaceChildren(...list.map((p) => {
+        const left = el('small', {});
+        parcelTimes.push([p, left]);
+        return el('button', { className: 'parcel ' + p.kind, type: 'button', attrs: { 'aria-label': `Open ${PARCEL_KINDS[p.kind].a}` },
+          onclick: () => { if (!current) return; const i = current.hero.parcels.indexOf(p); const events = []; if (i >= 0) reveal([openParcel(current.state, current.hero, i, events)], events); } },
+        el('span', { className: 'parcel-icon' }, icon(PARCEL_KINDS[p.kind].icon)), el('span', { className: 'parcel-name', textContent: PARCEL_KINDS[p.kind].name }), left);
+      }));
+      openAllBtn.hidden = list.length < 2;
+      parcelTitle.textContent = list.length === 1 ? 'A find to open' : `${list.length} finds to open`;
+    }
+    for (const [p, node] of parcelTimes) { const t = 'opens itself in ' + shortTime(parcelLeft(hero, p)); if (node.textContent !== t) node.textContent = t; }
+    if (list.length) setText(parcelNote, `Each holds something better than what ${hero.name} is wearing now. Tap one to open it. Left alone, ${hero.name} opens each after four hours.`);
+  }
+
   // Boons running: a chip each, with the time left.
   const boonRow = el('div', { className: 'boons' });
   let boonKey = '';
@@ -230,8 +274,8 @@ export function mountHero(root, app) {
   drawFilter();
   root.append(
     scene,
-    el('div', { className: 'hero-head' }, el('div', {}, name, sub), gold),
-    boonRow, hp.wrap, xp.wrap, task, choiceBox, cleric, retirePanel,
+    el('div', { className: 'hero-head' }, el('div', {}, name, sub), el('div', { className: 'hero-purse' }, gold, score)),
+    boonRow, hp.wrap, xp.wrap, task, parcelBox, choiceBox, cleric, retirePanel,
     el('div', { className: 'chronicle-head' }, el('h3', { className: 'section', textContent: 'Chronicle' }), el('div', { className: 'segs', attrs: { role: 'group', 'aria-label': 'Show' } }, allBtn, hlBtn)),
     list, highlights, noHighlights,
   );
@@ -355,6 +399,8 @@ export function mountHero(root, app) {
     const rank = paragonRank(hero);
     sub.textContent = `Level ${hero.level} ${RACES[hero.race].name} ${CLASSES[hero.class].name}${subclass ? ', ' + subclass : ''}${hero.level >= EMBLEM_LEVEL ? '. ' + TITLES[hero.class] : ''}${rank ? `. Paragon ${rank}, ${paragonTitle(rank)}` : ''}`;
     gold.textContent = `${num(hero.gold)} gp`;
+    setText(score, `Gear ${num(gearScore(hero))}`);
+    drawParcels(hero);
 
     const max = maxHp(hero);
     hp.fill.style.width = (100 * hero.hp) / max + '%';
@@ -501,7 +547,8 @@ export function mountHero(root, app) {
     if (boss && gap <= POPS_UP_TO) defeatGhost(scene, foe, foeBar);
     // Gear arriving: a chest, and the piece flying to the hero; Very Rare and Legendary in a beam.
     if (gap <= POPS_UP_TO) {
-      const found = events.filter((e) => e.type === 'loot').sort((a, b) => b.tier - a.tier).slice(0, 2);
+      // A sealed find arrives wrapped, in gold, whatever is inside; a piece sold on the spot in its own colour.
+      const found = events.filter((e) => e.type === 'loot' || e.type === 'parcel').map((e) => (e.type === 'parcel' ? { tier: -1, sealed: true, icon: PARCEL_KINDS[e.kind]?.icon } : e)).sort((a, b) => b.tier - a.tier).slice(0, 2);
       found.forEach((e, i) => lootDrop(fx, fxBack, e, 500 + i * 900));
       // Healing: a potion, a heal from a skill, or getting up again.
       if (events.some((e) => e.type === 'potion' || e.heal > 0 || (e.type === 'choice' && e.boon))) healGlow(fx, hero.class);

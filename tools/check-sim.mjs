@@ -72,6 +72,10 @@ import { STREAK, EXPLORE, RENOWN } from '../js/rules.js';
 import { warePrice } from '../js/road.js';
 import { WARES } from '../data/market.js';
 import { checkDeeds as checkDeedsFor } from '../js/deeds.js';
+import { PARCEL } from '../js/rules.js';
+// The checks before the gear round watch a piece go on the moment it is found, so sealed finds are off
+// until that round's own checks at the end (js/parcels.js).
+PARCEL.seal = false;
 const num = (n) => Math.round(n).toLocaleString('en-US');
 
 let failed = 0;
@@ -1526,6 +1530,99 @@ console.log('\nThe streak, exploring, and renown:');
   const mh = mended.heroes[0];
   ok(mh.streak.n === 0 && mh.explore.mugwick === exploreTotal('mugwick') && !mh.explore.nowhere && !mh.renown.mugwick && mh.found.mugwick === 8 && mh.placeJobs.join() === 'scarecrow' && mended.tavern.emblems.join() === 'mugwick',
     'unreadable streaks, points, places, and jobs are mended or dropped');
+}
+
+{
+  console.log('\nThe gear round: aimed finds, lucky pieces, sealed finds, the gear score:');
+  const { openParcel, openAll } = await import('../js/parcels.js');
+  const { gearScore, compareStats, weakestSlot } = await import('../js/loot.js');
+  const { PARCEL_KINDS } = await import('../data/loot.js');
+
+  // Aimed finds: with one slot far behind the rest, it gets far more than its share.
+  const as = placed(901, 'fighter', 'human', 10, 'peaks', 'roam');
+  const ah = as.heroes[0];
+  for (const id of SLOT_IDS) ah.gear[id] = { tier: 3, level: 10, name: 'Test' };
+  ah.gear.hands = { tier: 0, level: 1, name: 'Old Mittens' };
+  let toHands = 0, lucky = 0, luckyRight = 0;
+  for (let i = 0; i < 4000; i++) {
+    const r = rollItem(as, ah, { level: 10, source: 'roam' });
+    if (r.slot === 'hands') toHands += 1;
+    if (r.lucky) { lucky += 1; if (r.item.level === 11) luckyRight += 1; }
+  }
+  const fair = 1 / SLOT_IDS.length;
+  ok(weakestSlot(ah) === 'hands' && toHands / 4000 > LOOT.aim + (1 - LOOT.aim) * fair - 0.03 && toHands / 4000 < LOOT.aim + (1 - LOOT.aim) * fair + 0.03,
+    `a piece goes to the slot that needs it most ${Math.round(LOOT.aim * 100)}% of the time (the hands got ${Math.round((100 * toHands) / 4000)}% of 4,000, against ${Math.round(100 * fair)}% by chance)`);
+  ok(Math.abs(lucky / 4000 - LOOT.lucky) < 0.015 && luckyRight === lucky, `${Math.round((100 * lucky) / 4000)}% of pieces are a cut above, each a level above their source`);
+  let legendFromLuck = 0, luckyTiers = 0, plainTiers = 0, luckyN = 0, plainN = 0;
+  for (let i = 0; i < 6000; i++) {
+    const r = rollItem(as, ah, { level: 20, source: 'roam' });
+    if (r.item.tier >= 4) legendFromLuck += 1;
+    if (r.lucky) { luckyTiers += r.item.tier; luckyN += 1; } else { plainTiers += r.item.tier; plainN += 1; }
+  }
+  ok(legendFromLuck === 0 && luckyTiers / luckyN > plainTiers / plainN + 0.5, `luck lifts a piece a rarity step but never to Legendary: a monster on the road still never drops one (lucky ${(luckyTiers / luckyN).toFixed(2)}, plain ${(plainTiers / plainN).toFixed(2)} on average at level 20)`);
+
+  // The gear score and what a new piece changes.
+  const gs = fresh(902, 'wizard', 'elf');
+  const gh = gs.heroes[0];
+  const full = { ...gh, gear: Object.fromEntries(SLOT_IDS.map((id) => [id, { tier: 4, level: 20, name: 'Test' }])) };
+  ok(gearScore(gh) === 0 && gearScore(full) === Math.round(10 * 8 * (4 + 19 / 7)), `the gear score: 0 for the starting kit, ${gearScore(full)} for Legendaries of level 20 in every slot`);
+  const ch = compareStats('weapon', { tier: 1, level: 5, name: 'A' }, { tier: 2, level: 6, name: 'B' });
+  const chNone = compareStats('head', null, { tier: 1, level: 3, name: 'C' });
+  ok(ch.some((c) => c.label === 'Every roll' && c.from === '+1' && c.to === '+2') && chNone.length === 1 && chNone[0].from === 'nothing', 'what changed is said line by line: "Every roll +1 → +2", and "nothing" for an empty slot');
+
+  PARCEL.seal = true;
+  try {
+    // Sealed finds: a better piece waits; anything else is sold at once.
+    const ps = placed(903, 'rogue', 'human', 6, 'mumblewood', 'roam');
+    const ph = ps.heroes[0];
+    const pe = advance(ps, 3 * HOUR);
+    const parcels = pe.filter((e) => e.type === 'parcel');
+    const looted = lootOf(pe);
+    ok(parcels.length > 0 && looted.filter((e) => e.equipped).every((e) => e.opened) && looted.some((e) => !e.equipped && !e.opened) && parcels.every((e) => PARCEL_KINDS[e.kind]),
+      `a better piece arrives sealed and nothing goes on until it is opened; the rest is sold on the spot (${parcels.length} sealed in 3 h, ${looted.filter((e) => !e.opened).length} sold)`);
+    const bySlot = {};
+    ok(ph.parcels.every((p) => { const prev = bySlot[p.slot]; bySlot[p.slot] = p.item; return (!prev || better(p.item, prev)) && better(p.item, ph.gear[p.slot]); }),
+      'every waiting parcel beats what is worn, and each beats the one before it for the same slot');
+    // Opened by the player.
+    const waiting = ph.parcels.length;
+    const before = gearScore(ph);
+    const first = ph.parcels[0];
+    const ev = [];
+    const r = openParcel(ps, ph, 0, ev);
+    ok(waiting > 0 && r.equipped && ph.gear[r.slot] === first.item && r.after > before && r.before === before && r.changes.length > 0 && ev.some((e) => e.type === 'loot' && e.opened === 'player' && e.text.startsWith('Opened: ')) && ph.newGear && r.slot in ph.newGear,
+      `opening one puts it on, raises the gear score (${r.before} to ${r.after}), says what changed, writes "Opened:", and marks the slot new`);
+    const rest = openAll(ps, ph, []);
+    ok(ph.parcels.length === 0 && rest.length === waiting - 1, 'Open them all opens every one');
+    // Left alone: opened after the wait, by the hero, and never more than the pile holds.
+    const ls = placed(904, 'fighter', 'dwarf', 9, 'saltmarrow', 'delve');
+    const le = advance(ls, 30 * HOUR);
+    const alone = lootOf(le).filter((e) => e.opened === 'alone');
+    const sealedAt = le.filter((e) => e.type === 'parcel').map((e) => e.at);
+    let maxPile = 0;
+    { const s2 = placed(904, 'fighter', 'dwarf', 9, 'saltmarrow', 'delve'); for (let i = 0; i < 30 * 12; i++) { advance(s2, 300); maxPile = Math.max(maxPile, s2.heroes[0].parcels.length); } }
+    ok(alone.length > 0 && alone.every((e) => e.text.includes('could not wait any longer')) && ls.heroes[0].parcels.every((p) => ls.heroes[0].age - p.at < PARCEL.wait) && maxPile <= PARCEL.max,
+      `left alone, the hero opens each after ${PARCEL.wait / HOUR} hours (${alone.length} in 30 h of delving, ${sealedAt.length} sealed), and the pile never holds more than ${PARCEL.max} (most: ${maxPile})`);
+    const sum = summarize(le);
+    ok(sum.sealed === sealedAt.length && sum.openedAlone === alone.length, 'the away card counts the sealed finds and those the hero opened');
+    // Determinism with parcels.
+    const one = placed(905, 'cleric', 'human', 8, 'saltmarrow', 'roam');
+    const many = placed(905, 'cleric', 'human', 8, 'saltmarrow', 'roam');
+    advance(one, 6 * HOUR);
+    for (let i = 0; i < 6 * HOUR; i++) advance(many, 1);
+    ok(JSON.stringify(one) === JSON.stringify(many) && one.heroes[0].stats.itemsFound > 0, 'with sealed finds, one 6-hour call equals 21,600 one-second calls');
+    // The save string, and mending.
+    const back = importSave(exportSave(ls));
+    ok(JSON.stringify([back.heroes[0].parcels, back.heroes[0].newGear]) === JSON.stringify([ls.heroes[0].parcels, ls.heroes[0].newGear]), 'waiting parcels and the slots marked new travel in the save string');
+    const bad = JSON.parse(JSON.stringify(ls));
+    bad.heroes[0].parcels = [{ slot: 'weapon', item: { tier: 2, level: 9, name: 'Fine' }, kind: 'chest', source: 'quest', at: 5 }, { slot: 'tail', item: { tier: 2, level: 9, name: 'X' }, kind: 'chest', source: 'quest', at: 1 }, { slot: 'head', item: { tier: 9 }, kind: 'bundle', source: 'roam', at: 2 }, 'junk'];
+    bad.heroes[0].newGear = { body: null, wings: null, feet: { tier: 'x' } };
+    const mended = migrate(bad).heroes[0];
+    ok(mended.parcels.length === 1 && mended.parcels[0].item.name === 'Fine' && JSON.stringify(mended.newGear) === '{"body":null}', 'unreadable parcels and marks are dropped');
+    const older = JSON.parse(JSON.stringify(ls));
+    delete older.heroes[0].parcels; delete older.heroes[0].newGear;
+    const up = migrate(older).heroes[0];
+    ok(Array.isArray(up.parcels) && up.parcels.length === 0 && JSON.stringify(up.newGear) === '{}', 'a hero from an older save starts with no parcels');
+  } finally { PARCEL.seal = false; }
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed.');

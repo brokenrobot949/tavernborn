@@ -69,6 +69,10 @@ export const ICONS = {
   mushroom: ['M4 12c0-5 4-8 8-8s8 3 8 8z', 'M9 12v6a3 3 0 0 0 6 0v-6', '*M9 8a1.2 1.2 0 1 0 .01 0z', '*M15 7a1 1 0 1 0 .01 0z'],
   wyrm: ['M4 18c3 0 4-2 6-2s3 2 6 2 4-2 4-4', 'M20 14c0-3-2-5-5-5-2 0-3 1-4 2', 'M11 11L8 5l5 3', 'M17 9l1-4 1 4', '*M16 11.5a.8.8 0 1 0 .01 0z'],
   cart: ['M2 13h16l-1.5-6H4z', 'M18 9h3', 'M6 17a2.5 2.5 0 1 0 .01 0z', 'M15 17a2.5 2.5 0 1 0 .01 0z', 'M8.5 19.5h4'],
+  // sealed finds (the gear round): a bundle, a small chest, a coffer with a wax seal
+  bundle: ['M5 10c0-2 3-3 7-3s7 1 7 3l1 8c0 2-4 3-8 3s-8-1-8-3z', 'M12 7c-1-2-3-3-4-4', 'M12 7c1-2 3-3 4-4', 'M9 7l3 3 3-3'],
+  chest: ['M3 10h18v10H3z', 'M3 10c0-4 4-6 9-6s9 2 9 6', 'M3 14h18', '*M10.5 12.5h3v3h-3z'],
+  coffer: ['M4 9h16v11H4z', 'M3 6h18v3H3z', 'M8 9v11', 'M16 9v11', '*M12 12a2.5 2.5 0 1 0 .01 0z'],
 };
 
 // An <svg> for one icon. `cls` adds classes (for colour and size, set in CSS).

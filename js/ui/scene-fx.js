@@ -88,13 +88,14 @@ export function bossEntrance(layer, name) {
 }
 
 // Gear found: a chest by the foe springs open and the piece, in its rarity's colour, flies to the
-// hero. Very Rare and Legendary come down in a beam of light first. `back` is behind the hero.
+// hero. Very Rare and Legendary come down in a beam of light first. `back` is behind the hero. A sealed
+// find (`sealed`, with the icon of its wrapping) is gold whatever is inside.
 const TIER_COLORS = ['#b8b0a0', '#4caf50', '#3d8bff', '#b05cff', '#ff8000'];
 export function lootDrop(layer, back, e, delay = 0) {
-  const color = TIER_COLORS[e.tier] ?? TIER_COLORS[0];
-  const node = el('div', { className: 'loot-drop t' + e.tier },
+  const color = e.sealed ? '#e0b040' : TIER_COLORS[e.tier] ?? TIER_COLORS[0];
+  const node = el('div', { className: 'loot-drop ' + (e.sealed ? 'sealed' : 't' + e.tier) },
     el('span', { className: 'chest' }, el('i', { className: 'lid' })),
-    el('span', { className: 'piece' }, icon(e.slot)));
+    el('span', { className: 'piece' }, icon(e.icon ?? e.slot)));
   node.style.setProperty('--tier', color);
   node.style.animationDelay = `${delay}ms`;
   for (const k of node.querySelectorAll('.lid, .piece')) k.style.animationDelay = `${delay}ms`;

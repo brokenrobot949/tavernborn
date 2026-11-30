@@ -20,7 +20,7 @@ import {
   GEAR_SLOTS, NOUNS, TRINKETS, STARTING_NAMES, STARTING_CLOAK, ADVERBS, ADJECTIVES, DEGREES, QUALITIES, WHICH, WHAT, LEGENDARIES,
 } from '../data/loot.js';
 import { DUNGEONS } from '../data/dungeons.js';
-import { GEAR_STATS, GEAR_MAX_POWER, LOOT, ENCHANTS, sellPrice, mod, pick, random, gearPower } from './rules.js';
+import { GEAR_STATS, GEAR_MAX_POWER, LOOT, ENCHANTS, MAX_LEVEL, sellPrice, mod, pick, random, gearPower } from './rules.js';
 
 export const SLOT_IDS = GEAR_SLOTS.map((s) => s.id);
 export const SLOT_BY_ID = Object.fromEntries(GEAR_SLOTS.map((s) => [s.id, s]));
@@ -138,13 +138,44 @@ export function rollTier(state, level, source, quality = 0) {
   return Math.max(0, Math.min(MAX_TIER, t));
 }
 
-// One generated piece: { slot, item }. `slot` may be given (a story quest pays into the slot that
-// needs it most); otherwise any open slot.
+// One generated piece: { slot, item, lucky }. `slot` may be given (a story quest pays into the slot
+// that needs it most); otherwise, `LOOT.aim` of the time, the slot that needs it most, and any open
+// slot the rest. `LOOT.lucky` of the time the piece is a cut above its source: a rarity step (never
+// to Legendary) and a level better.
 export function rollItem(state, hero, { level, source, slot = null, quality = 0 }) {
   const open = SLOT_IDS.filter((id) => slotOpen(hero, id));
-  const where = slot && open.includes(slot) ? slot : pick(state, open);
-  const tier = rollTier(state, level, source, quality);
-  return { slot: where, item: { tier, level, name: nameFor(state, hero.class, where, tier) } };
+  const where = slot && open.includes(slot) ? slot : random(state) < LOOT.aim ? weakestSlot(hero) : pick(state, open);
+  let tier = rollTier(state, level, source, quality);
+  const lucky = random(state) < LOOT.lucky;
+  if (lucky) { tier = Math.max(tier, Math.min(tier + 1, LOOT.luckyTierCap)); level = Math.min(MAX_LEVEL, level + 1); }
+  return { slot: where, item: { tier, level, name: nameFor(state, hero.class, where, tier) }, lucky };
+}
+
+// ---------- the gear score, and what a new piece changed ----------
+
+// One number for everything worn: ten for each rarity step across the eight slots, plus a little for
+// level and the smith's work. The starting kit is 0; a full Legendary kit of level 20 is about 540.
+export const gearScore = (hero) => Math.round(10 * SLOT_IDS.reduce((n, id) => n + Math.max(0, gearPower(hero.gear[id])), 0));
+
+// What putting `item` on in place of `old` does to the slot's numbers, line by line, in words:
+// [{ label: 'Rolls', from: '+1', to: '+2' }]. A line that does not change is left out.
+const CHANGE = {
+  roll: ['Every roll', (v) => `+${v}`],
+  critReward: ['Criticals pay', (v) => `${pct(v / 1.5)} more`],
+  dodge: ['Chance to halve a hit', (v) => pct(v)],
+  hp: ['Hit points', (v) => `+${pct(v)}`],
+  dr: ['Damage taken', (v) => `-${pct(v)}`],
+  gold: ['Gold', (v) => `+${pct(v)}`],
+  travel: ['Travel and recovery', (v) => `${pct(v)} quicker`],
+  rest: ['Rests and potions heal', (v) => `${pct(v)} more`],
+  xp: ['XP', (v) => `+${pct(v)}`],
+};
+export function compareStats(slot, old, item) {
+  const a = itemStats(slot, old);
+  const b = itemStats(slot, item);
+  const keys = Object.keys(CHANGE).filter((k) => (a[k] ?? 0) > 0 || (b[k] ?? 0) > 0);
+  return keys.map((k) => ({ label: CHANGE[k][0], from: (a[k] ?? 0) > 0 ? CHANGE[k][1](a[k]) : 'nothing', to: (b[k] ?? 0) > 0 ? CHANGE[k][1](b[k]) : 'nothing', up: (b[k] ?? 0) > (a[k] ?? 0), same: Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < 1e-9 }))
+    .filter((c) => !c.same && c.from !== c.to);
 }
 
 // A dungeon's named Legendary, at the dungeon's level (or `level`: a Warden of the Planar Rifts

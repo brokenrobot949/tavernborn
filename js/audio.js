@@ -194,6 +194,7 @@ export function pickSound(events) {
     else if (e.type === 'paragon') name = 'paragon';
     else if (e.type === 'knockout') name = 'knockout';
     else if (e.type === 'loot' && e.equipped) { name = e.tier >= 4 ? 'legendary' : 'loot'; arg = e.tier; }
+    else if (e.type === 'parcel') { name = 'loot'; arg = 0; } // a sealed find: the plainest chime, whatever is inside
     else if (e.type === 'questdone' || e.type === 'bounty') name = 'quest';
     else if (e.type === 'task' && e.outcome === 'crit') name = 'crit';
     else if (e.type === 'task' && e.outcome === 'fumble') name = 'fumble';
