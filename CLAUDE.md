@@ -88,7 +88,8 @@ Rob is the game designer and does not write code.
   the club for the slash. It is not drawn during thrust or hurt.
 - LPC has four blunt weapons, so the Cleric's Uncommon weapon is the mace recoloured to bronze at bake
   time (`force: 'metal', ramp: true` maps the mace's greys onto the bronze palette by brightness).
-- Shields, the cane, and the club have no hurt art, so they vanish for the second and a half of a fall.
+- The round and kite shields, the cane, and the club have no hurt art. The shields' fall is made from their walking picture
+  (`FALL` in js/sprite.js); the cane and the club vanish for the second and a half of a fall.
 - LPC's cloth hood (Wizard Common, Rogue Rare and Very Rare) has no room for hair; most styles poke through
   its top, so it hides the hair like the closed helmets (`HIDE_HAIR`).
 - The robe and the mage belt have no thrust art, and Wizards attack with thrust, so the robe used to vanish (showing the
@@ -114,7 +115,7 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
+  work is the shield kept in the off hand; before that, the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
   and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
@@ -471,9 +472,20 @@ Rob asked for two more classes. Added to the design doc on 24 November 2026: the
 ## Tab names and the walking shield (waiting on Rob's phone test)
 - The Map tab is labelled Quests and the Gear tab Stats (`TABS` in `js/main.js`). Code, files, and section ids keep
   the old names (`map`, `gear`); only the labels and the one line of text that named the Map tab changed.
-- Walking left or right, every shield is drawn behind the body (`side` in `prepare`, js/sprite.js), as LPC's heater
-  shield already is. The older shields (round, kite, spartan, crusader, plus, engrailed) drew their side walk views in
-  front, so walking right the shield sat over the sword arm. Attacks and the up and down walks are unchanged.
+- The walking shield was first drawn behind the body from the side; "The shield stays in the off hand" below replaced that.
+
+## The shield stays in the off hand (waiting on Rob's phone test)
+Rob asked for anyone with a shield to carry it in the off hand the whole time. Drawing only (`js/sprite.js`); no art was
+rebaked, and no rule or save changed.
+- From the side, LPC's weapon is always in the far hand and the near arm is free, so the near arm is the off hand. Shields
+  are drawn on it, in front of the body, walking and swinging alike. Drawing it behind the body was wrong: it
+  looked slung on the back and jumped to the front on every swing.
+- `sheetsFor` holds the exceptions, each a "pose" (which cell to draw for a row and column, moved, mirrored, or flattened):
+  the revised heater's side walk is on the weapon arm, so it uses its slash sheet's third frame, moved with the arm
+  (`ARM_SWING`); it also fell in the weapon hand, and the spartan shield changed hands mid-fall, so those frames are mirrored;
+  the round and kite shields no longer vanish in a fall.
+- The Cleric's Common cane was on the shield arm from the side. It now stands in the far hand, made from its front view
+  in two parts (`CANE_PARTS`), since that picture has a gap where the fist goes.
 
 ## Round six: the quest log, career charts, the smith, mentors, the Rifts' rules (waiting on Rob's phone test)
 Rob picked five of six suggestions (not the rival adventurer). None of it is in the design doc. Saves stay version 6
