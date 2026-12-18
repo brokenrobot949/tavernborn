@@ -2,7 +2,7 @@
 
 ## What this is
 An idle D&D-style fantasy game. One hero adventures on their own from a tavern, The Wobbly
-Griffin, and reaches level 20 in about three weeks of real time (a month until November 2026). The player guides growth.
+Griffin, and reaches level 20 in about two weeks of real time (a month until November 2026, three weeks until December 2026). The player guides growth.
 Spec: the "Tavernborn — Game Design Document" Claude Doc (tabs: Design, Sprite looks,
 Claude Code handoff). The spec wins over guesses.
 
@@ -105,7 +105,7 @@ Rob is the game designer and does not write code.
 | --- | --- | --- |
 | 0. Sprite proof | One hero composited from layers, animated, with gear swapping | Rob approves the look on his phone |
 | 1. Core loop | Creation, task bar, d20 rolls, XP, Chronicle, save and offline progress, Roam only, region 1 | A hero levels overnight with the tab closed |
-| 2. Simulator | `tools/simulate.html` runs 500 heroes and charts time to each level | Level 20 lands at 28 to 32 days (now 19 to 23: see "The three-week curve") |
+| 2. Simulator | `tools/simulate.html` runs 500 heroes and charts time to each level | Level 20 lands at 28 to 32 days (now 13 to 15: see "The two-week curve") |
 | 3. Activities and map | Quests, dungeons, knockouts with the paid skip, all eight regions, world map, story chapter cards | A simulated hero clears Wyrmspire |
 | 4. Growth | Skill trees for four classes (six since the Barbarian and Ranger), subclasses, ability increases, respec | Every skill has an effect and a Chronicle line |
 | 5. Gear and visuals | Loot, auto-equip, five looks per slot, milestones, backdrops | The sprite changes at each rarity tier |
@@ -114,7 +114,7 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score: below); before that, exploring, renown,
+  work is the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
   and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
@@ -604,6 +604,41 @@ nothing explored, and no renown).
   1.62 at level 10, 2.76 at 15, 3.49 at 20; at the end 57% Legendary). Rob accepted a small speed-up.
 - Spec departures to raise with Rob: none of this is in the design doc. Exploring and renown are per hero (the sign's
   emblems are the tavern's). Found jobs left in old regions stay on that region's board but leave the quest log.
+
+## The two-week curve (waiting on Rob's phone test)
+Rob found three weeks still too long to stay interested and asked for level 20 in about 14 days. Not a change to any
+system, only to pacing. The design doc's Leveling and pacing table, vision lines, and the handoff's Phase 2 target were
+updated to match on 17 December 2026.
+- `LEVEL_TARGET_HOURS` (js/rules.js): levels 1 to 7 unchanged; then 28, 42, 60, 82, 106, 131, 157, 184, 212, 241, 271,
+  303, 336 hours (level 10 at 2.5 days, 12 at 4.4, 15 at 7.7, 18 at 11.3, 20 at 14.0). Each level from 8 is a little
+  longer than the one before, 10 hours up to 33; the three-week curve's level 11 alone took 33.
+- `XP_RATE` from level 8 is about 7% higher (0.635 at 8 up to 0.79 at 19 and 20). With exploring, renown, the streak, and
+  the gear round the simulated hero earned that much more than the old rates and reached every level 6 to 7% early; the
+  raise puts levels 12 to 20 on target. Level 20 needs 894,348 XP in all (was 1,266,858). `workXp` (choices, bounties)
+  reads the same rates, so those pay about 7% more XP late on.
+- Saves: version 9. `PAST_CURVES[7]` and `[8]` hold the three-week curve on the old rates (`RATE_TO_V8`,
+  `THREE_WEEK_TARGET_HOURS`); `rescaleXp` keeps a hero's place within their level, and XP past level 20 carries over whole.
+  A version 8 save from `make-test-save` (level 13, 94.9% through) loaded in the game at 375 x 812 at level 13, 94.9%
+  through. The Pace chart's dashed line follows the new targets, so a hero who lived part of a career on the old curve
+  sits below it.
+- Region sizes (`EXPLORE.points`) and top renown (`RENOWN.top`) from the Saltmarrow Coast on were scaled down, measured
+  with a 24-hero script as each hero left a region, so a hero still leaves having explored about 85 to 90% at renown
+  rank 3 or 4. Points: Saltmarrow 1,600, Peaks 3,000, Gloamfen 5,000, Wastes 9,400, Underdeep 9,700, Wyrmspire 7,200
+  (were 1,750, 4,000, 7,000, 14,000, 15,000, 10,000). Top renown: 2,800, 4,700, 6,700, 12,700, 13,100, 9,900 (were 3,000,
+  6,000, 10,000, 20,000, 21,000, 15,000). The Vale and the Mumblewood are unchanged.
+- "Favoured of the Dice" asks for 1,400 natural 20s (was 2,000); a two-week career rolls about 1,410 (median of 24).
+- The simulator's pass band is 13 to 15 days (`tools/simulate.mjs`, `tools/simulate.html`).
+- Measured (`node tools/simulate.mjs 250`): median level 20 at 13.9 days (10th to 90th: 12.6 to 15.4), all 250 clear the
+  Hoard. Levels 12 to 20 within 2% of target, 8 to 11 2 to 6% early, 5 to 7 8 to 9% early and level 3 +15% (as before). By
+  class: Fighter 14.1, Wizard 13.0, Rogue 14.1, Cleric 13.6, Barbarian 14.1, Ranger 14.0 days. By subclass 12.5 (Evoker) to
+  15.5 (Shadow); Guard subclasses 14.9 to 15.5, the slow safe choice as before. 2.0 knockouts a hero. Gear keeps pace:
+  average rarity 2.15 at level 10, 3.04 at 15, 3.46 at 20; at the end 54% Very Rare, 46% Legendary. Fewer things happen in
+  a shorter career: about 1,220 pieces found and 610 rare monsters beaten per hero. A second hero with one legend: 13.7 days.
+- `node tools/check-sim.mjs`: the three-week check now reads the old curve, and two checks are new (levels 1 to 7 cost
+  what they did and level 20 costs less; a version 8 hero keeps their place and their XP past the cap). "Thirty days away
+  resolves in under a second" fails on this machine (1.6 to 1.8 s), and failed the same before this change.
+- Not retuned: monster mastery counts, the "1,000 natural 1s" deed, Paragon XP, tavern prices, and the smith's prices.
+  Tavern upgrades are bought on the same schedule by level (957,000 gp by level 20).
 
 ## The gear round: sealed finds, aimed and lucky pieces, quality grades, the gear score (waiting on Rob's phone test)
 Rob found upgrades rare and asked for them to feel more regular. From a list of ideas he picked four: drops aimed at the

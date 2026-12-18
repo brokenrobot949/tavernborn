@@ -22,7 +22,7 @@ import { paragonRank, cleanTavernName, signOf } from './tavern.js';
 import { TROPHIES, RIFT_RULES, WISP_CHOICES } from '../data/tavern.js';
 import { REGIONS } from '../data/regions.js';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 const SAVE_KEY = 'tavernborn.save.v1';
 const EXPORT_PREFIX = 'TVB1.';
 

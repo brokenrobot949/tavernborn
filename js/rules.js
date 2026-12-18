@@ -41,8 +41,13 @@ export const proficiency = (level) => 2 + Math.floor((level - 1) / 4); // +2 at 
 // Levels 12 to 20 were moved earlier after Rob's play test (version 7): the month-long curve spent
 // 27 of its 30 days on levels 11 to 20, up to three and a half days a level. Now level 20 lands at
 // 21 days and no level takes much more than two (levels 1 to 11 are unchanged).
-export const LEVEL_TARGET_HOURS = [0, 0, 1 / 6, 1, 3, 6.5, 11, 18, 30, 48, 72, 105, 141, 180, 222, 266, 312, 359, 407, 455, 504];
-// The month-long targets (save versions 4 to 6), for the XP curve older saves were made on.
+// Moved again after Rob's play test (version 9): three weeks was still too long to hold interest, so level
+// 20 lands at 14 days. Levels 1 to 7 are unchanged; from level 8 each level is a little longer than the one
+// before, from 10 hours (level 8) to 33 (level 20), so no late level takes much more than a day.
+export const LEVEL_TARGET_HOURS = [0, 0, 1 / 6, 1, 3, 6.5, 11, 18, 28, 42, 60, 82, 106, 131, 157, 184, 212, 241, 271, 303, 336];
+// The three-week targets (save versions 7 and 8) and the month-long ones (versions 4 to 6), for the XP
+// curves older saves were made on.
+const THREE_WEEK_TARGET_HOURS = [0, 0, 1 / 6, 1, 3, 6.5, 11, 18, 30, 48, 72, 105, 141, 180, 222, 266, 312, 359, 407, 455, 504];
 const MONTH_TARGET_HOURS = [0, 0, 1 / 6, 1, 3, 6.5, 11, 18, 30, 48, 72, 105, 144, 192, 247, 312, 384, 468, 552, 636, 720];
 
 // XP_RATE[level] is the XP per second a hero is expected to earn while working toward that level,
@@ -55,7 +60,11 @@ const MONTH_TARGET_HOURS = [0, 0, 1 / 6, 1, 3, 6.5, 11, 18, 30, 48, 72, 105, 144
 // older curves (PAST_CURVES) so an older save keeps its place within its level.
 // Phase 5 raised every rate from level 6 by about 6%: gear adds to rolls, to XP, and to what a
 // critical pays, so a geared hero earns that much faster.
-export const XP_RATE = [0, 0, 0.5, 0.5, 0.5, 0.5, 0.51, 0.57, 0.595, 0.615, 0.635, 0.67, 0.69, 0.715, 0.715, 0.715, 0.715, 0.715, 0.715, 0.74, 0.74];
+// Version 9 raised every rate from level 8 by about 7%: with exploring, renown, the streak, and the gear
+// round, the simulated hero earned that much more than the rates said and reached each level 6 to 7% early.
+export const XP_RATE = [0, 0, 0.5, 0.5, 0.5, 0.5, 0.51, 0.57, 0.635, 0.66, 0.68, 0.715, 0.74, 0.765, 0.765, 0.765, 0.765, 0.765, 0.765, 0.79, 0.79];
+// The rates before version 9, for the curves older saves were made on.
+const RATE_TO_V8 = [0, 0, 0.5, 0.5, 0.5, 0.5, 0.51, 0.57, 0.595, 0.615, 0.635, 0.67, 0.69, 0.715, 0.715, 0.715, 0.715, 0.715, 0.715, 0.74, 0.74];
 export function curve(rates, hours = LEVEL_TARGET_HOURS) {
   const total = [0, 0];
   for (let level = 2; level <= MAX_LEVEL; level++) total[level] = total[level - 1] + 3600 * (hours[level] - hours[level - 1]) * rates[level];
@@ -65,14 +74,15 @@ const XP_FOR_LEVEL = curve(XP_RATE);
 export const xpForLevel = (level) => XP_FOR_LEVEL[Math.min(level, MAX_LEVEL)];
 // Curves older saves were made on: [save version, XP rate per level]. Version 1 (Phases 1 and 2)
 // priced levels after 6 at 0.48 a second; version 2 (Phase 3) at 0.51.
-// Version 3 (Phase 4) is the rate list below. Versions 4 to 6 are today's rates on the month-long
-// targets. Every one of them was made on the month-long targets.
-const flat = (late) => XP_RATE.map((_, level) => (level < 2 ? 0 : level <= 6 ? 0.5 : late));
+// Version 3 (Phase 4) is the rate list below. Versions 4 to 6 are the rates before version 9 on the
+// month-long targets, versions 7 and 8 the same rates on the three-week targets.
+const flat = (late) => RATE_TO_V8.map((_, level) => (level < 2 ? 0 : level <= 6 ? 0.5 : late));
 const PHASE_4_RATE = [0, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.54, 0.56, 0.58, 0.6, 0.63, 0.65, 0.675, 0.675, 0.675, 0.675, 0.675, 0.675, 0.7, 0.7];
-const monthCurve = curve(XP_RATE, MONTH_TARGET_HOURS);
+const monthCurve = curve(RATE_TO_V8, MONTH_TARGET_HOURS);
+const threeWeekCurve = curve(RATE_TO_V8, THREE_WEEK_TARGET_HOURS);
 export const PAST_CURVES = {
   1: curve(flat(0.48), MONTH_TARGET_HOURS), 2: curve(flat(0.51), MONTH_TARGET_HOURS), 3: curve(PHASE_4_RATE, MONTH_TARGET_HOURS),
-  4: monthCurve, 5: monthCurve, 6: monthCurve,
+  4: monthCurve, 5: monthCurve, 6: monthCurve, 7: threeWeekCurve, 8: threeWeekCurve,
 };
 
 // One d20 check. `rerollOne` is the Goblin quirk: a natural 1 is rolled again, once.
@@ -401,7 +411,7 @@ export const STREAK = {
 // holds, set from the simulator so that a hero leaving at the usual time has explored about 85% of it (the
 // early regions are mostly story quests, so they hold few). Places are found as the share passes each of `at`.
 export const EXPLORE = {
-  points: { mugwick: 25, mumblewood: 75, saltmarrow: 1750, peaks: 4000, gloamfen: 7000, cinder: 14000, underdeep: 15000, wyrmspire: 10000 },
+  points: { mugwick: 25, mumblewood: 75, saltmarrow: 1600, peaks: 3000, gloamfen: 5000, cinder: 9400, underdeep: 9700, wyrmspire: 7200 },
   roam: 1, quest: 0.5,
   at: [0.05, 0.15, 0.27, 0.4, 0.53, 0.66, 0.8, 0.94],
   lookout: 0.06, // a lookout clears this share of the region's fog at once
@@ -414,7 +424,7 @@ export const EXPLORE = {
 // usual time is at rank 3 and near rank 4 (the top two ask for staying on, or coming back). The ranks are
 // those shares of it. What each deed is worth, and what the ranks give.
 export const RENOWN = {
-  top: { mugwick: 600, mumblewood: 900, saltmarrow: 3000, peaks: 6000, gloamfen: 10000, cinder: 20000, underdeep: 21000, wyrmspire: 15000 },
+  top: { mugwick: 600, mumblewood: 900, saltmarrow: 2800, peaks: 4700, gloamfen: 6700, cinder: 12700, underdeep: 13100, wyrmspire: 9900 },
   ranks: [1 / 15, 3 / 15, 6 / 15, 10 / 15, 1],
   roam: 1, quest: 2, room: 3, questDone: 15, place: 25, cleared: 40,
   merchant: 0.1, rare: 1.5, gold: 0.1,

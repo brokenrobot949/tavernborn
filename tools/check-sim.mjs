@@ -1441,8 +1441,19 @@ console.log('\nAfter round five: career, smith, mentors, the Rifts\' rules, keep
   ok(chooseWisp(ps, ph, 'rose') && portraitOf(ph).fx.wisp === WISP_CHOICES.find((w) => w.id === 'rose').color && chooseWisp(ps, ph, 'class') && ph.wisp === null, 'then a hero\'s wisp may take another colour, and go back');
   ok(!signOpen(ps, SIGN.boards.find((b) => b.id === 'lacquer')) && signOpen(ps, SIGN.emblems.find((b) => b.id === 'medal')) && signOpen(ps, null, 9) && signOpen(ps, SIGN.boards[0]), 'the sign\'s Paragon choices open with their ranks');
 
-  // The three-week curve (version 7): levels 12 to 20 cost less, and an older hero keeps their place.
-  ok(xpForLevel(11) === PAST_CURVES[6][11] && xpForLevel(12) < PAST_CURVES[6][12] && xpForLevel(MAX_LEVEL) < 0.75 * PAST_CURVES[6][MAX_LEVEL], `levels 1 to 11 cost what they did; level 20 now needs ${num(xpForLevel(MAX_LEVEL))} XP (was ${num(PAST_CURVES[6][MAX_LEVEL])})`);
+  // The three-week curve (version 7), then the two-week curve (version 9): later levels cost less, and an
+  // older hero keeps their place.
+  ok(PAST_CURVES[8][11] === PAST_CURVES[6][11] && PAST_CURVES[8][12] < PAST_CURVES[6][12] && PAST_CURVES[8][MAX_LEVEL] < 0.75 * PAST_CURVES[6][MAX_LEVEL], `on the three-week curve levels 1 to 11 cost what they did; level 20 needed ${num(PAST_CURVES[8][MAX_LEVEL])} XP (was ${num(PAST_CURVES[6][MAX_LEVEL])})`);
+  ok(xpForLevel(7) === PAST_CURVES[8][7] && xpForLevel(8) < PAST_CURVES[8][8] && xpForLevel(MAX_LEVEL) < 0.75 * PAST_CURVES[8][MAX_LEVEL], `on the two-week curve levels 1 to 7 cost what they did; level 20 now needs ${num(xpForLevel(MAX_LEVEL))} XP (was ${num(PAST_CURVES[8][MAX_LEVEL])})`);
+  const v8 = placed(708, 'wizard', 'dwarf', 12, 'cinder', 'roam');
+  const eightHero = JSON.parse(JSON.stringify(v8.heroes[0]));
+  eightHero.level = 12; eightHero.xp = Math.round(PAST_CURVES[8][12] + 0.25 * (PAST_CURVES[8][13] - PAST_CURVES[8][12]));
+  const top8 = JSON.parse(JSON.stringify(eightHero));
+  top8.id = 'top8'; top8.level = MAX_LEVEL; top8.xp = PAST_CURVES[8][MAX_LEVEL] + paragonXpFor(2) + 7;
+  const nine = migrate({ ...JSON.parse(JSON.stringify(v8)), version: 8, heroes: [eightHero, top8] });
+  const [n12, n20] = nine.heroes;
+  const quarter = (n12.xp - xpForLevel(12)) / (xpForLevel(13) - xpForLevel(12));
+  ok(nine.version === SAVE_VERSION && n12.level === 12 && Math.abs(quarter - 0.25) < 0.01 && n20.level === MAX_LEVEL && n20.xp - xpForLevel(MAX_LEVEL) === paragonXpFor(2) + 7, `a version 8 hero a quarter through level 12 stays a quarter through (${(100 * quarter).toFixed(1)}%), and a level 20 hero keeps their XP past the cap`);
   const v6 = placed(707, 'ranger', 'elf', 15, 'wyrmspire', 'roam');
   const sixHero = JSON.parse(JSON.stringify(v6.heroes[0]));
   sixHero.level = 15; sixHero.xp = Math.round((PAST_CURVES[6][15] + PAST_CURVES[6][16]) / 2);
