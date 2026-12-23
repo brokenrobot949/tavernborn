@@ -10,6 +10,7 @@ import { TIERS } from '../../data/items.js';
 import { el, num, duration } from './dom.js';
 import { DEED_BY_ID } from '../../data/deeds.js';
 import { SITE_BY_ID } from '../../data/sites.js';
+import { WORK_BY_ID } from '../../data/house.js';
 
 export function showAway(root, { seconds, summary: s, hero }) {
   root.querySelector('.overlay')?.remove();
@@ -27,6 +28,8 @@ export function showAway(root, { seconds, summary: s, hero }) {
     item('Tasks finished', num(s.tasks)),
     item('XP earned', '+' + num(s.xp)),
     item('Gold', (s.gold >= 0 ? '+' : '') + num(s.gold) + ' gp'),
+    s.aside ? item('Put aside for the tavern', `${num(s.aside)} gp of it`) : null,
+    s.built.length ? item('Built at the tavern', s.built.map((id) => WORK_BY_ID[id].name).join(', ')) : null,
     item('Natural 20s', num(s.natural20s)),
     item('Natural 1s', num(s.natural1s)),
     s.quests.length ? item('Story quests finished', s.quests.length <= 2 ? s.quests.join(', ') : num(s.quests.length)) : null,

@@ -37,6 +37,9 @@ Rob is the game designer and does not write code.
   (`switchHero`, `dismissHero`), retirement and the Hall (`retire`, `portraitOf`), Paragon ranks and their keepsakes
   (`tavernParagon`, `chooseWisp`), mentors (`chooseMentor`, `mentorWord`, `mentorRescue`). Text in `data/tavern.js`
 - `js/smith.js` the smith (`reforge`, `enchant`); `js/rifts.js` the Rifts' rule of the day (`riftRuleOn`, `riftNumbers`)
+- `js/house.js` the house: the building fund and its five rooms, furnishings, rounds, and a purse left behind (`payIn`,
+  `putAside`, `leavePurse`, `buyPiece`, `buyRound`), kept in `state.tavern.house`. Text in `data/house.js`; screens in
+  `js/ui/house.js` (the House section and the bar) and `js/ui/house-art.js` (the rooms, furniture, goose, and tankards, drawn in code)
 - `js/road.js` choices on the road (`afterTask`, `answerChoice`), the travelling merchant (`merchantOn`, `buyWare`),
   and festivals (`festivalOn`, `joinFestival`); `js/boons.js` timed boons; `js/deeds.js` deeds and titles
   (`checkDeeds`, `wearTitle`). Text in `data/road.js`, `data/market.js`, `data/deeds.js`
@@ -115,7 +118,7 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the shield kept in the off hand; before that, the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
+  work is the house (building fund, furnishings, rounds); before that, the shield kept in the off hand; before that, the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
   and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
@@ -651,6 +654,41 @@ updated to match on 17 December 2026.
   resolves in under a second" fails on this machine (1.6 to 1.8 s), and failed the same before this change.
 - Not retuned: monster mastery counts, the "1,000 natural 1s" deed, Paragon XP, tavern prices, and the smith's prices.
   Tavern upgrades are bought on the same schedule by level (957,000 gp by level 20).
+
+## The house: building fund, furnishings, rounds (waiting on Rob's phone test)
+Rob had bought every tavern upgrade by his third hero and asked for another late-game gold sink. He approved a clickable
+mock-up (his wording: "buy a round", never "stand a round"). None of it is in the design doc. Nothing here gives XP on the
+road, to protect the two-week pace. Saves stay version 9 (`soundHouse` mends `state.tavern.house`; an older tavern starts with nothing built).
+- The building fund (`HOUSE.works` in `js/rules.js`, `WORKS` in `data/house.js`): five projects, 12,000,000 gp in all, paid
+  into by any hero, any amount, one in hand at a time; what is paid into one stays there if another is begun.
+  - The kitchen (1M): one hot meal in each of a hero's days, the `hardy` boon for 4 hours (`hotMeal`).
+  - The gallery (1.5M): a statue of a chosen legend, the others in oils. Looks only.
+  - The deep cellar (2.5M): Rift runs may start at floor 5, 10, or 15 (`riftStart`), a choice for the whole tavern.
+  - The guest wing (3M): a fourth hero slot (`heroRooms`). A save with four heroes and no wing is refused.
+  - The observatory (4M): shows tomorrow's happenings, notice board, and Rift rule, and changes one of them a day
+    (`changeTomorrow`). So `happeningsOn`, `postingsOn`, and `riftRuleOn` take the save as their last argument: always pass it.
+- A share (0, 10, 25, or 50%) of what each task earns can be put aside (`putAside`, called by `advance`), home or away. Not
+  from finds opened or choices answered by hand. With nothing being built it waits in the tin and goes to the next project begun;
+  with everything built the share stops, and the tin comes off the next round. `hero.takings` feeds "About N more days".
+- Retiring asks what becomes of the purse (`showPurseCard`): left to the tavern (`leavePurse`) it pays the project in hand,
+  then waits in the tin, or buys rounds once everything is built. The legend keeps `gave`.
+- Furnishings (`SPOTS`): six places, three pieces each at 20,000 / 90,000 / 350,000 (2,760,000 in all), looks only, tried in the room before paying.
+- Rounds: the n-th costs n x 10,000 gp, no end, chalked up by name. Gifts (`HOUSE.gifts`): 1 new bar talk, every 5th a tankard
+  on the shelf, 10 a motto for the sign, 25 the goose, 50 the deed and title Friend of the House (42 deeds now), 100 a brass
+  bar top. Ten rounds cost 550,000 gp, 25 cost 3.25M, 50 cost 12.75M, 100 cost 50.5M.
+- Screens (Tavern tab): the Upgrades section is now House (Building, with the old upgrades first until they are bought, and
+  Furnishings); the bar box under the common room; the common room swipes sideways to each project's building site or finished room.
+  The room keeps still for phones set to reduce motion. The glass case moved above the hearth.
+- Measured. A hero earns about 1.35M gp on the way to level 20 and about 125,000 a day on the road after it, so the fund is about nine careers' gold.
+  - The kitchen (72 heroes in a finished tavern with three legends, with and without it): level 20 at 13.25 days against 13.30, knockouts 1.36 against 1.63.
+  - Rift runs from a deeper floor at first paid less by the day (level 20 hero: 40,700 XP from floor 1, 27,300 from floor 15), since
+    runs are shorter. `HOUSE.deepPay` (15%, 35%, 70% more on every floor for a start at 5, 10, 15) was added. With it (36 heroes):
+    39,700 / 42,400 / 42,900 / 45,100 XP and 71,800 / 73,700 / 75,900 / 62,400 gp a day from floors 1 / 5 / 10 / 15. Floor 10
+    begins on a Warden, so it gives the most Legendaries; floor 15 the most XP and the least gold. Roaming still pays more than any (77,600 XP, 126,300 gp).
+  - `node tools/simulate.mjs 100`: median level 20 at 13.9 days, as before.
+- `node tools/check-sim.mjs` (400 checks) adds 31. The "thirty days away" check is a timing (about 0.8 s here, the same with
+  and without the house): it can fail if other heavy jobs run beside it, so run it alone before believing it.
+- Spec departures to raise with Rob: none of this is in the design doc. New since the mock-up: the deeper Rift starts pay more.
 
 ## The gear round: sealed finds, aimed and lucky pieces, quality grades, the gear score (waiting on Rob's phone test)
 Rob found upgrades rare and asked for them to feel more regular. From a list of ideas he picked four: drops aimed at the

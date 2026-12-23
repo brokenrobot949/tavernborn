@@ -13,12 +13,13 @@ import { SITE_BY_ID } from '../data/sites.js';
 import { BOUNTIES, HAPPENING_BY_ID } from '../data/board.js';
 import { CHOICE_BY_ID } from '../data/road.js';
 import { DEED_BY_ID } from '../data/deeds.js';
-import { BOONS, REST, SMITH, ENCHANTS, GRADE } from './rules.js';
+import { BOONS, REST, SMITH, ENCHANTS, GRADE, HOUSE } from './rules.js';
 import { startingGear, startingCloak, SLOT_IDS, MAX_TIER } from './loot.js';
 import { LEGENDARIES, PARCEL_KINDS } from '../data/loot.js';
 import { SKILL_BY_ID, BRANCH_BY_ID, soundSkills } from './skills.js';
-import { MAX_LEVEL, MAX_HEROES, PAST_CURVES, LOOT, TAVERN, xpForLevel, legacyFor } from './rules.js';
+import { MAX_LEVEL, PAST_CURVES, LOOT, TAVERN, xpForLevel, legacyFor } from './rules.js';
 import { paragonRank, cleanTavernName, signOf } from './tavern.js';
+import { newHouse, soundHouse, heroRooms } from './house.js';
 import { TROPHIES, RIFT_RULES, WISP_CHOICES } from '../data/tavern.js';
 import { REGIONS } from '../data/regions.js';
 
@@ -31,7 +32,7 @@ export function newSave(seed = (Date.now() ^ Math.floor(Math.random() * 0x100000
     version: SAVE_VERSION,
     lastSavedAt: now,
     rngSeed: seed >>> 0,
-    tavern: { upgrades: {}, legends: [], legacyBonus: 0, trophies: [], relics: [], merchant: null, name: null, sign: { board: 'oak', ink: 'gold', emblem: 'none', motto: 0 }, emblems: [] },
+    tavern: { upgrades: {}, legends: [], legacyBonus: 0, trophies: [], relics: [], merchant: null, name: null, sign: { board: 'oak', ink: 'gold', emblem: 'none', motto: 0 }, emblems: [], house: newHouse() },
     activeHeroId: null,
     heroes: [],
   };
@@ -118,7 +119,9 @@ function tavernFields(save) {
   const sign = signOf({ tavern: t });
   // The sign's renown emblems (after the Quests tab was tidied): regions, each once.
   const emblems = Array.isArray(t.emblems) ? [...new Set(t.emblems)].filter((id) => REGION_BY_ID[id]) : [];
-  save.tavern = { ...t, upgrades, legends, trophies, relics, merchant, name, sign, emblems, legacyBonus: legacyFor(legends.length) };
+  // The building fund, furnishings, and rounds (after the two-week curve, no version change): a bare house for an older save.
+  const house = soundHouse(t.house);
+  save.tavern = { ...t, upgrades, legends, trophies, relics, merchant, name, sign, emblems, house, legacyBonus: legacyFor(legends.length) };
 }
 
 // After Phase 7 (version 6): choices on the road, boons, the merchant's potions, festivals, and
@@ -178,11 +181,14 @@ function lateFields(h) {
   }
   h.enchants = enchants;
   if (typeof h.mentor !== 'string') h.mentor = null;
-  for (const k of ['mentorDay', 'mentorRescue']) if (!Number.isInteger(h[k])) h[k] = null;
+  for (const k of ['mentorDay', 'mentorRescue', 'mealDay']) if (!Number.isInteger(h[k])) h[k] = null;
+  const t = h.takings;
+  if (!t || ![t.day, t.gold, t.from].every((n) => Number.isFinite(n) && n >= 0) || !(t.last === null || Number.isFinite(t.last))) h.takings = null;
   const bests = {};
   for (const r of RIFT_RULES) if (h.riftBests?.[r.id] > 0) bests[r.id] = Math.floor(h.riftBests[r.id]);
   h.riftBests = bests;
   if (h.rift && !RIFT_RULES.some((r) => r.id === h.rift.rule)) h.rift.rule = 'still';
+  if (h.rift && h.rift.from != null && !HOUSE.floors.includes(h.rift.from)) delete h.rift.from;
   if (!WISP_CHOICES.some((w) => w.id === h.wisp && w.color)) h.wisp = null;
   const fired = {};
   for (const [id, n] of Object.entries(h.fired && typeof h.fired === 'object' ? h.fired : {})) if (SKILL_BY_ID[id]?.sig && n > 0) fired[id] = Math.floor(n);
@@ -264,8 +270,8 @@ export function migrate(save) {
     if (h.rewritten) { delete h.rewritten; chronicle(h, 'growth', SKILLS_REWRITTEN.replace('{points}', h.skillPoints)); }
     if (save.version < 5) h.paragon = paragonRank(h);
   }
-  if (save.heroes.length > MAX_HEROES) throw new Error('That save has more heroes than the roster holds.');
   tavernFields(save);
+  if (save.heroes.length > heroRooms(save)) throw new Error('That save has more heroes than the roster holds.');
   // A mentor must be a legend in the Hall, and a legend mentors one hero at a time.
   const taken = new Set();
   for (const h of save.heroes) {

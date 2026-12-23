@@ -281,13 +281,36 @@ export const TAVERN = {
   notice: { price: [2000, 12000, 50000, 175000, 500000], per: 0.1, quality: 0.1 },
   trophies: { price: [5000, 50000, 300000], hooks: [3, 6, 8] },
 };
-export const MAX_HEROES = 3; // hero slots on the roster; one adventures at a time
+export const MAX_HEROES = 3; // hero slots on the roster (the guest wing adds one); one adventures at a time
+// The house (js/house.js; words in data/house.js): the sinks for gold once every upgrade is bought. The
+// simulated hero earns about 1.35 million on the way to level 20, and 125,000 a day on the road after it.
+//   works        the five projects of the building fund, paid for a little at a time by any hero
+//   shares       the parts of everything earned on the road that may be put aside for it
+//   meal         what the kitchen gives, once in each of a hero's own days
+//   floors       where a run into the Rifts may start, once the deep cellar is built
+//   deepPay      what a run that starts there pays on top, in XP and gold, on every floor. A deeper start means a
+//                shorter run, so without this it paid less by the day (measured; see CLAUDE.md)
+//   furnishings  the price of each place's three pieces; looks only
+//   round        a round for the house: the first costs this, and each one after costs this much more
+//   gifts        the rounds after which something comes of it (ROUND_GIFTS); 'tankard' is every fifth
+export const HOUSE = {
+  works: { kitchen: 1000000, gallery: 1500000, cellar: 2500000, guest: 3000000, observatory: 4000000 },
+  shares: [0, 0.1, 0.25, 0.5],
+  meal: { boon: 'hardy', hours: 4 },
+  floors: [1, 5, 10, 15],
+  deepPay: { 5: 0.15, 10: 0.35, 15: 0.7 },
+  furnishings: [20000, 90000, 350000],
+  round: 10000,
+  gifts: { known: 1, tankard: 5, motto: 10, goose: 25, title: 50, brass: 100 },
+};
+export const roundPrice = (bought) => HOUSE.round * (bought + 1);
 export const LEGACY = { perLegend: 0.02, cap: 0.1 }; // XP for every future hero, per retired legend
 export const legacyFor = (legends) => Math.min(LEGACY.cap, LEGACY.perLegend * legends);
 
 // The Planar Rifts: after level 20, an endless dungeon one floor at a time. Each floor is one
 // roll, harder than the last; hit points come back a little between floors, as on the road. A
-// knockout sends the hero home and the next run starts at floor 1. Every tenth floor has a
+// knockout sends the hero home and the next run starts at floor 1 (or at the floor chosen, with the
+// deep cellar built). Every tenth floor has a
 // Warden, who always leaves a piece of gear and sometimes one of the eight named Legendaries.
 export const RIFT = {
   secs: [90, 150],

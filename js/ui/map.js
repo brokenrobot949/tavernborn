@@ -34,6 +34,7 @@ import { portraitOf } from '../tavern.js';
 import { questLogKey, liveCount, logCard, bar, mountQuestSheet } from './questlog.js';
 import { barkeepWord, setAside, isSetAside } from './barkeep.js';
 import { riftRuleOn, RIFT_RULE_BY_ID } from '../rifts.js';
+import { riftStart } from '../house.js';
 import { drawCloseup, frontier, CU_W, CU_H, PLACE_ICON } from './closeup.js';
 import { exploredShare, foundCount, renownRank, renownPoints, renownAt, rankName, rankGives, placeGives, placeKindName, regularBeat, nextPlaceJob } from '../explore.js';
 import { PLACES, PLACE_BY_ID } from '../../data/places.js';
@@ -112,9 +113,14 @@ function mapIcon(name, transform) {
   return g;
 }
 
+// The save as last shown. The calendar is read through it, since the tavern's observatory can change a day.
+let world = null;
+const newsToday = () => happeningsOn(new Date(), world);
+const ruleToday = () => riftRuleOn(new Date(), world);
+
 // Today's rule in the Rifts, or the rule of the run in progress.
 function riftRuleNote(hero) {
-  const r = hero.rift ? RIFT_RULE_BY_ID[hero.rift.rule] ?? riftRuleOn(new Date()) : riftRuleOn(new Date());
+  const r = hero.rift ? RIFT_RULE_BY_ID[hero.rift.rule] ?? ruleToday() : ruleToday();
   const best = hero.riftBests?.[r.id];
   return `${hero.rift ? 'This run' : 'Today'}: ${r.name}. ${r.does}${best ? ` Deepest under it: floor ${best}.` : ''}`;
 }
@@ -149,7 +155,7 @@ function orderHelp(hero) {
     ['Quest', `takes jobs from the quest board, 5 to 8 steps each. Better gold, and every finished quest pays a piece of gear; a story quest's is picked for the slot that needs it most. Today's errand comes first, then the next story quest once it opens, then odd jobs, every fourth of them for the region's regular. All ${STORY_QUESTS} story quests in a region earn a Feat, worth one bonus skill point.`],
     ['Delve', 'runs the dungeon or a lesser delve, chosen under Places on the region\'s card. Hit points do not come back between rooms, and a knockout loses the run and nothing else. A dungeon\'s first clear opens the next region; a lesser delve is short, opens no road, and its keeper gives a good piece of gear the first time.'],
   ];
-  if (hero.level >= MAX_LEVEL) lines.push(['Rifts', `goes down ${mid(RIFT_NAME)}, one floor at a time, from wherever the hero stands. ${RIFT_TEXT.about} Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor 1. Each day the Rifts follow a rule, and a run keeps the rule it began under.`]);
+  if (hero.level >= MAX_LEVEL) lines.push(['Rifts', `goes down ${mid(RIFT_NAME)}, one floor at a time, from wherever the hero stands. ${RIFT_TEXT.about} Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor ${world ? riftStart(world) : 1}. Each day the Rifts follow a rule, and a run keeps the rule it began under.`]);
   return el('details', { className: 'order-help' },
     el('summary', { textContent: 'How orders work' }),
     ...lines.map(([name, text]) => el('p', {}, el('strong', { textContent: name }), ` ${text}`)),
@@ -177,7 +183,7 @@ function orderLine(hero) {
   const qp = hero.questProgress[r.id];
   const q = qp?.started ? currentQuest(hero) : null;
   if (q) return [`Questing in ${mid(r.name)}.`, `On the board now: ${q.title}, step ${Math.min(qp.step + 1, q.steps)} of ${q.steps}.`];
-  const h = happeningsOn(new Date())[r.id];
+  const h = newsToday()[r.id];
   if (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${h.errand.title}, today only.`];
   const done = qp?.done ?? 0;
   if (storyReady(hero)) return [`Questing in ${mid(r.name)}.`, `Next on the board: ${QUESTS[r.id][done].title}, story quest ${done + 1} of ${STORY_QUESTS}.`];
@@ -212,7 +218,7 @@ export function mountMap(root, app) {
 
   function draw(hero) {
     const here = REGION_INDEX[hero.region];
-    const news = happeningsOn(new Date());
+    const news = newsToday();
     const map = svg('svg', { viewBox: '0 0 340 400', class: 'worldmap', role: 'group', 'aria-label': 'World map: eight regions along the road from The Wobbly Griffin' });
     // Open regions glow in their colour; the rest are under fog. The road is solid as far as it is open.
     const openUpTo = REGIONS.reduce((n, r, i) => (regionOpen(hero, r.id) ? i : n), 0);
@@ -348,7 +354,7 @@ export function mountMap(root, app) {
   function partCounts(hero, r) {
     const here = r.id === hero.region;
     const places = here ? [DUNGEONS[r.id], ...SITES[r.id]].filter((p) => !(p.site ? hero.siteClears?.[p.id] : hero.dungeonClears[r.id] > 0) && p.level <= hero.level).length : 0;
-    const h = happeningsOn(new Date())[r.id];
+    const h = newsToday()[r.id];
     const board = (h && !(hero.errands ?? []).includes(`${h.id}-${h.day}`) ? 1 : 0) + (storyReady(hero, r.id) ? 1 : 0)
       + (hero.placeJobs ?? []).filter((id) => PLACE_BY_ID[id]?.region === r.id).length;
     return { overview: 0, places, board };
@@ -406,7 +412,7 @@ export function mountMap(root, app) {
       ledgerLine('door', 'Dungeon', clears ? `Cleared ${times(clears)}` : 'Not cleared', clears ? 1 : 0, 1),
       rb ? ledgerLine('heart', 'The regular', `${rb.index} of ${rb.who.beats.length} jobs`, rb.index, rb.who.beats.length) : ledgerLine('heart', 'The regular', 'Done', 1, 1)));
     kids.push(renownBox(hero, r));
-    const news = happeningsOn(new Date())[r.id];
+    const news = newsToday()[r.id];
     if (news) {
       kids.push(el('div', { className: 'news-box' },
         el('p', { className: 'news-name' }, icon('star'), el('span', { textContent: `Today: ${news.name}` })),
@@ -511,7 +517,7 @@ export function mountMap(root, app) {
     const questing = here && hero.focus === 'quest';
     const inHand = questing && qp?.started ? currentQuest(hero) : null;
     const questBtn = (label) => el('button', { className: 'btn primary', type: 'button', textContent: label, onclick: () => { setFocus(hero, 'quest'); app.changed(); } });
-    const news = happeningsOn(new Date())[r.id];
+    const news = newsToday()[r.id];
     if (news) {
       const ran = (hero.errands ?? []).includes(`${news.id}-${news.day}`);
       kids.push(logCard({ glyph: 'star', region: r.id, today: true, done: ran,
@@ -552,12 +558,13 @@ export function mountMap(root, app) {
   }
 
   function update(state, hero) {
+    world = state;
     if (followed !== hero.id + hero.region) { followed = hero.id + hero.region; selected = hero.region; part = 'overview'; }
     if (!REGION_INDEX[selected] && selected !== REGIONS[0].id) selected = hero.region;
     const qp = hero.questProgress[selected];
     const word = barkeepWord(state, hero);
     if (view && !regionOpen(hero, view)) view = null;
-    const next = JSON.stringify([questLogKey(state, hero), riftRuleOn(new Date()).id, part, word && !isSetAside(word.id) ? word.id : null, view, picked,
+    const next = JSON.stringify([questLogKey(state, hero), ruleToday().id, riftStart(state), part, word && !isSetAside(word.id) ? word.id : null, view, picked,
       hero.streak?.n, hero.streak?.charm, hero.streak?.best, hero.explore, hero.found, hero.renown, hero.placeJobs,
       hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.returning, hero.focus, selected, hero.dungeonClears, hero.feats.length,
       qp?.done, qp?.step, qp?.odd, qp?.started, qp?.job?.title, qp?.errand?.id, hero.delve?.room, hero.delve?.rooms, hero.rift?.floor, hero.stats.riftBest,

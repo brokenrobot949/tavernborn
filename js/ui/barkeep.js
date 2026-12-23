@@ -28,7 +28,7 @@ export function barkeepWord(state, hero, now = new Date()) {
     || t?.kind === 'travel' || t?.kind === 'return' || t?.kind === 'tavern') return null;
   const i = REGION_INDEX[hero.region];
   const r = REGIONS[i];
-  const news = happeningsOn(now);
+  const news = happeningsOn(now, state);
   const ranToday = (h) => (hero.errands ?? []).includes(`${h.id}-${h.day}`);
   const delvingAt = (place) => hero.focus === 'delve' && delveTarget(hero) === place;
   const say = (what, text, act) => ({ id: `${hero.id}:${r.id}:${what}`, text, act });

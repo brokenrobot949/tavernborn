@@ -70,7 +70,7 @@ export function questEntries(state, hero, now = new Date()) {
     else if (r.id === here || done > 0) out.push({ glyph: 'lock', kind: 'Story quest, waiting', title, note: `Opens at level ${storyOpensAt(r.id, done)}. Odd jobs until then.`, have: done, need: STORY_QUESTS, region: r.id, part: 'board' });
   }
   // Errands: today's happenings in open regions, each once a day.
-  const news = happeningsOn(now);
+  const news = happeningsOn(now, state);
   for (const r of open) {
     const h = news[r.id];
     if (!h) continue;
@@ -108,7 +108,7 @@ export function questEntries(state, hero, now = new Date()) {
   }
   // The Rifts, from level 20: today's rule and the best floor under it.
   if (hero.level >= MAX_LEVEL) {
-    const rule = hero.rift?.rule ? RIFT_RULE_BY_ID[hero.rift.rule] : riftRuleOn(now);
+    const rule = hero.rift?.rule ? RIFT_RULE_BY_ID[hero.rift.rule] : riftRuleOn(now, state);
     const best = hero.riftBests?.[rule.id] ?? 0;
     out.push({ glyph: 'vortex', kind: hero.rift ? `The Rifts, floor ${hero.rift.floor}` : 'The Rifts today', title: rule.name, note: `${rule.does} Deepest under this rule: ${best ? `floor ${num(best)}` : 'not yet tried'}. Deepest of all: floor ${num(hero.stats.riftBest ?? 0)}.` });
   }
@@ -175,7 +175,7 @@ export function mountQuestSheet(app, goTo) {
     kids.push(el('p', { className: 'hint', textContent: free
       ? `Three bounties are posted each day. ${hero.name} may take one${b ? ', in place of the one in hand' : ''}; it keeps until it is done.`
       : 'One bounty a day, and today\'s is taken. The board changes at midnight.' }));
-    postingsOn(now, hero).forEach((p, i) => {
+    postingsOn(now, hero, state).forEach((p, i) => {
       const take = () => { if (takeBounty(state, hero, i, new Date())) { key = ''; app.changed(); } };
       kids.push(el('div', { className: 'bounty' + (free ? '' : ' shut') },
         el('p', { className: 'bounty-title', textContent: p.title }),

@@ -8,11 +8,12 @@ import { chronicle } from './hero.js';
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 
-export function checkDeeds(hero, events = []) {
+// (`state` is for the one deed that belongs to the tavern: rounds bought for the house.)
+export function checkDeeds(hero, events = [], state = null) {
   const done = (hero.deeds ??= []);
   if (done.length >= DEEDS.length) return events;
   for (const d of DEEDS) {
-    if (done.includes(d.id) || !d.test(hero)) continue;
+    if (done.includes(d.id) || !d.test(hero, state)) continue;
     done.push(d.id);
     const text = fill(DEED_TEXT.done, { deed: d.name, name: hero.name, title: d.title });
     events.push({ type: 'deed', at: hero.age, text, deed: d.id });

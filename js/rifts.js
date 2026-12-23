@@ -4,17 +4,19 @@
 
 import { RIFT_RULES } from '../data/tavern.js';
 import { RIFT } from './rules.js';
-import { dayOf, mix } from './world.js';
+import { dayOf, mix, shiftOn } from './world.js';
 
 export const RIFT_RULE_BY_ID = Object.fromEntries(RIFT_RULES.map((r) => [r.id, r]));
 export { RIFT_RULES };
 
 // The rule on a date. When a day would repeat the day before's draw it moves on, so two days running seldom share one.
-export function riftRuleOn(date) {
+// With the state, a day the observatory changed (js/house.js) has another rule than the one that was coming.
+export function riftRuleOn(date, state = null) {
   const day = dayOf(date);
   const at = (d) => Math.floor(mix(d, 41) * RIFT_RULES.length);
   let i = at(day);
   if (i === at(day - 1)) i = (i + 1 + Math.floor(mix(day, 43) * (RIFT_RULES.length - 1))) % RIFT_RULES.length;
+  if (shiftOn(state, 'rift', day)) i = (i + 1 + Math.floor(mix(day, 47) * (RIFT_RULES.length - 1))) % RIFT_RULES.length;
   return RIFT_RULES[i];
 }
 

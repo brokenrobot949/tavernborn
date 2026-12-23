@@ -17,9 +17,10 @@ import { giveBoon } from './boons.js';
 import { SLOTS, EMBLEM_LEVEL, WISP_LEVEL, GLOW_LEVEL, WISP_COLOR } from '../data/items.js';
 import { MONSTER_BY_ID } from '../data/monsters.js';
 import { BOSS_BY_ID } from '../data/dungeons.js';
-import { TAVERN, REST, MAX_HEROES, MAX_LEVEL, MENTOR, legacyFor, paragonRankFor, paragonXpFor, xpForLevel, pick } from './rules.js';
-import { chronicle } from './hero.js';
+import { TAVERN, REST, MAX_LEVEL, MENTOR, legacyFor, paragonRankFor, paragonXpFor, xpForLevel, pick } from './rules.js';
+import { chronicle, activeHero } from './hero.js';
 import { SLOT_IDS, better } from './loot.js';
+import { heroRooms, houseOf, leavePurse } from './house.js';
 import { LEGENDARIES } from '../data/loot.js';
 import { DEED_BY_ID } from '../data/deeds.js';
 
@@ -125,7 +126,7 @@ export function trophyWall(state) {
 
 // ---------- the roster ----------
 
-export const canRecruit = (state) => state.heroes.length < MAX_HEROES;
+export const canRecruit = (state) => state.heroes.length < heroRooms(state);
 
 // Make another hero the one adventuring. The one stepping back waits at the tavern exactly as
 // they are: nothing happens to an inactive hero, and they pick up where they left off.
@@ -183,9 +184,11 @@ export const tavernParagon = (state) => Math.max(0, ...state.heroes.map((h) => h
 export const keepsakesBetween = (from, to) => PARAGON_KEEPSAKES.filter((k) => k.rank > from && k.rank <= to);
 export const unlockedAt = (state, rank) => tavernParagon(state) >= rank;
 // A sign choice (a board, letters, an emblem, or a motto) that waits on a Paragon rank, and whether it is open.
-// An emblem from renown (rank 4 in its region, by any hero of the tavern) waits on that instead.
+// An emblem from renown (rank 4 in its region, by any hero of the tavern) waits on that instead, and one
+// motto on the rounds bought at the bar.
 export const signOpen = (state, choice, motto = null) => (choice?.renown ? (state.tavern.emblems ?? []).includes(choice.renown)
-  : unlockedAt(state, motto != null ? SIGN.mottoParagon?.[motto] ?? 0 : choice?.paragon ?? 0));
+  : motto != null ? unlockedAt(state, SIGN.mottoParagon?.[motto] ?? 0) && houseOf(state).rounds >= (SIGN.mottoRounds?.[motto] ?? 0)
+  : unlockedAt(state, choice?.paragon ?? 0));
 
 // The wisp's colour: the class's own, or the one chosen once that keepsake is open (rank 3).
 export const WISP_RANK = 3;
@@ -236,8 +239,10 @@ export function displayLegend(state, hero, item) {
 
 // Retire a level 20 hero to the Hall of Legends. The slot is freed, the portrait and record are
 // kept, and every hero gets the legacy bonus: 2% XP per legend, 10% at most. If the retiring hero
-// was the active one, the next hero on the roster (if any) takes over. Returns the legend, or null.
-export function retire(state, id) {
+// was the active one, the next hero on the roster (if any) takes over. With `leave` the hero's gold stays
+// with the tavern (`leavePurse`, js/house.js) and the legend remembers it in `gave`; otherwise it goes with
+// them. Returns the legend, or null.
+export function retire(state, id, { leave = false } = {}) {
   const i = state.heroes.findIndex((h) => h.id === id);
   const hero = state.heroes[i];
   if (!canRetire(hero)) return null;
@@ -275,6 +280,7 @@ export function retire(state, id) {
   state.tavern.legacyBonus = legacyFor(state.tavern.legends.length);
   state.heroes.splice(i, 1);
   if (state.activeHeroId === id) state.activeHeroId = state.heroes[0]?.id ?? null;
+  if (leave) legend.gave = leavePurse(state, hero, activeHero(state)).gold;
   return legend;
 }
 

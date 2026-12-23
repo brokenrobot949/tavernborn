@@ -73,6 +73,7 @@ import { SITE_LIST, SITE_BY_ID, KEEPER_BY_ID, SITE_TEXT } from '../data/sites.js
 import { REGULARS, BOARD_TEXT, HAPPENING_BY_ID, HAPPENING_EFFECT } from '../data/board.js';
 import { RARE, MASTERY, masteryRank, SITE, HAPPENING, REGULAR_EVERY, goldUnit, MENTOR } from './rules.js';
 import { conditionAt, happeningAt, worldDate } from './world.js';
+import { riftStart, deepPay } from './house.js';
 import { noteRoll, streakKnocked, streakMods, streakFinds, streakRare } from './streak.js';
 import { regionMods, rareBoost, elusiveBoost, nextPlaceJob, placeJobDone, regularBeat } from './explore.js';
 import { RENOWN_TEXT, PLACE_BY_ID } from '../data/places.js';
@@ -86,7 +87,7 @@ const midSentence = (name) => name.replace(/^The /, 'the ');
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // The happening in the hero's region today, if any, and what it does to gold there.
-const today = (state, hero) => happeningAt(hero.region, state.lastSavedAt);
+const today = (state, hero) => happeningAt(hero.region, state.lastSavedAt, state);
 const dayGold = (state, hero) => (today(state, hero)?.kind === 'gold' ? 1 + HAPPENING.gold : 1);
 // Where Delve goes in the hero's region: the lesser delve chosen, or the dungeon.
 export function delveTarget(hero) {
@@ -425,10 +426,12 @@ const random50 = (state) => randInt(state, 0, 1) === 1;
 // of the day it starts (js/rifts.js) to its end.
 function riftTask(state, hero, events) {
   if (!hero.rift) {
-    const rule = riftRuleOn(worldDate(state));
+    const rule = riftRuleOn(worldDate(state), state);
     const nr = riftNumbers(rule.id);
     // Potions are carried in, as into a dungeon. Under a rule that allows none, the merchant's wait for the next run.
-    hero.rift = { floor: 1, rule: rule.id, potions: nr.potions ?? DUNGEON_POTIONS + modsOf(hero).n.potions + takeSupplies(hero) };
+    // It starts at floor 1, or lower once the deep cellar is built.
+    hero.rift = { floor: riftStart(state), rule: rule.id, potions: nr.potions ?? DUNGEON_POTIONS + modsOf(hero).n.potions + takeSupplies(hero) };
+    if (hero.rift.floor > 1) hero.rift.from = hero.rift.floor; // started from the deep cellar, which pays more
     hero.fresh = true;
     hero.stats.riftRuns = (hero.stats.riftRuns ?? 0) + 1;
     emit(hero, events, 'story', RIFT_TEXT.enter, { rule: rule.id }, { roll: fill(RIFT_RULE_LINE, { rule: rule.name, does: rule.does }) });
@@ -907,8 +910,8 @@ function resolveRiftFloor(state, hero, task, events) {
   const floor = run.floor;
   const d = DUNGEONS[REGIONS[REGIONS.length - 1].id];
   const nr = riftNumbers(run.rule); // the rule of the day the run began
-  const up = 1 + nr.per * (floor - 1);
-  const f = (text) => fill(text, { floor, name: hero.name });
+  const up = (1 + nr.per * (floor - 1)) * (1 + deepPay(run.from));
+  const f = (text) => fill(text, { floor, name: hero.name, start: riftStart(state) });
   const foe = {
     name: `Floor ${floor}`, level: MAX_LEVEL, check: RIFT_TEXT.check, trap: true,
     dc: d.dc + nr.dc + Math.floor((floor - 1) / nr.dcEvery),
@@ -975,7 +978,7 @@ function knockOut(state, hero, foe, events, source) {
 
   const inDungeon = source === 'delve' || source === 'boss';
   const lost = inDungeon ? 'run' : source === 'quest' ? 'step' : source === 'rift' ? 'rift' : null;
-  if (source === 'rift') hero.rift = null; // the next run starts from floor 1
+  if (source === 'rift') hero.rift = null; // the next run starts from floor 1, or where the deep cellar comes out
   const region = hero.region;
   const place = inDungeon && hero.delve ? placeOf(hero.delve) : DUNGEONS[region];
   const site = place.site ? place.id : undefined; // a lesser delve keeps its own count of defeats

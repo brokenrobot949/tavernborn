@@ -17,7 +17,7 @@ import { mountGear } from './ui/gear.js';
 import { mountTavern } from './ui/tavern.js';
 import { showAway } from './ui/away.js';
 import { showChapter } from './ui/story.js';
-import { showRetireOffer, drawPortrait } from './ui/legacy.js';
+import { showRetireOffer, showPurseCard, drawPortrait } from './ui/legacy.js';
 import { unlockOnTap, playEvents, sfx } from './audio.js';
 
 const AWAY_SECONDS = 600; // the summary card appears after more than ten minutes away
@@ -49,10 +49,15 @@ const app = {
     start();
   },
   switchHero(id) { settle(); if (switchHero(save, id)) { storeSave(save); start(); } },
-  retire(id) {
+  // Retiring asks first what becomes of the purse (js/ui/legacy.js).
+  askRetire(id) {
+    const hero = save.heroes.find((h) => h.id === id);
+    if (canRetire(hero)) showPurseCard(root, save, hero, (leave) => app.retire(id, leave));
+  },
+  retire(id, leave = false) {
     settle();
     const wasActive = id === save.activeHeroId;
-    if (!retire(save, id)) return;
+    if (!retire(save, id, { leave })) return;
     sfx('retire');
     storeSave(save);
     if (wasActive) start('tavern'); else render();
@@ -168,7 +173,7 @@ function tick() {
   if (canRetire(hero) && !hero.retireOffered && !root.querySelector('.overlay')) {
     hero.retireOffered = true;
     storeSave(save);
-    const portrait = showRetireOffer(root, hero, { onRetire: () => app.retire(hero.id) });
+    const portrait = showRetireOffer(root, hero, { onRetire: () => app.askRetire(hero.id) });
     drawPortrait(portrait, portraitOf(hero), 3);
   }
   render();

@@ -62,31 +62,56 @@ export function conditionHolds(when, region, date) {
   return timeOfDay(date) === when;
 }
 
+// Whether the observatory (js/house.js) changed something about a day: 1 if it did, else 0. `what` is 'news'
+// (the happenings), 'board' (the bounties), or 'rift' (the Rifts' rule). With no state, nothing was changed.
+export function shiftOn(state, what, day) {
+  const list = state?.tavern?.house?.changes;
+  if (list?.length) for (const c of list) if (c.day === day && c.what === what) return 1;
+  return 0;
+}
+
 // ----- the day's happenings -----
 // Three of the eight regions have something going on each day, and which of a region's two it is
-// changes from visit to visit. The same on every device on the same date.
+// changes from visit to visit. The same on every device on the same date, unless the tavern's observatory
+// changed that day: pass the state to have that read.
 const HAPPENING_REGIONS = 3;
+function drawNews(day, turn) {
+  const on = {};
+  REGIONS.map((r, i) => ({ r, k: mix(day * 13 + i, 23 + 100 * turn) })).sort((a, b) => a.k - b.k).slice(0, HAPPENING_REGIONS).forEach(({ r }, n) => {
+    const list = HAPPENINGS[r.id];
+    on[r.id] = { ...list[Math.floor(mix(day * 7 + n, 29 + 100 * turn) * list.length)], region: r.id, day };
+  });
+  return on;
+}
+// A changed day is drawn again until nothing in it is what was coming.
+function newsFor(day, shift) {
+  const first = drawNews(day, 0);
+  if (!shift) return first;
+  for (let turn = 1; turn < 60; turn++) {
+    const next = drawNews(day, turn);
+    if (Object.values(next).every((h) => first[h.region]?.id !== h.id)) return next;
+  }
+  return drawNews(day, 1);
+}
 let cacheDay = null;
+let cacheShift = 0;
 let cache = {};
 let cacheFrom = 0; // the cached day, as a stretch of milliseconds: the sim asks once or more per task
 let cacheTo = 0;
-export function happeningsOn(date) {
+export function happeningsOn(date, state = null) {
   const ms = date.getTime();
-  if (ms >= cacheFrom && ms < cacheTo) return cache;
+  if (ms >= cacheFrom && ms < cacheTo && shiftOn(state, 'news', cacheDay) === cacheShift) return cache;
   const day = dayOf(date);
+  const shift = shiftOn(state, 'news', day);
   cacheFrom = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   cacheTo = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
-  if (day === cacheDay) return cache;
-  const on = {};
-  REGIONS.map((r, i) => ({ r, k: mix(day * 13 + i, 23) })).sort((a, b) => a.k - b.k).slice(0, HAPPENING_REGIONS).forEach(({ r }, n) => {
-    const list = HAPPENINGS[r.id];
-    on[r.id] = { ...list[Math.floor(mix(day * 7 + n, 29) * list.length)], region: r.id, day };
-  });
+  if (day === cacheDay && shift === cacheShift) return cache;
   cacheDay = day;
-  cache = on;
-  return on;
+  cacheShift = shift;
+  cache = newsFor(day, shift);
+  return cache;
 }
-export const happeningIn = (region, date) => happeningsOn(date)[region] ?? null;
+export const happeningIn = (region, date, state = null) => happeningsOn(date, state)[region] ?? null;
 // The time of day and an elusive beast's condition by the moment in milliseconds, read off the cached
 // day (hours since local midnight) so the sim makes no Date for it.
 export function conditionAt(when, region, ms) {
@@ -96,6 +121,6 @@ export function conditionAt(when, region, ms) {
   return (h < 5 || h >= 21 ? 'night' : h < 7 ? 'dawn' : h < 18 ? 'day' : 'dusk') === when;
 }
 // The same, by the moment in milliseconds: no Date is made while the moment stays within the cached day.
-export function happeningAt(region, ms) {
-  return (ms >= cacheFrom && ms < cacheTo ? cache : happeningsOn(new Date(ms)))[region] ?? null;
+export function happeningAt(region, ms, state = null) {
+  return (ms >= cacheFrom && ms < cacheTo && shiftOn(state, 'news', cacheDay) === cacheShift ? cache : happeningsOn(new Date(ms), state))[region] ?? null;
 }

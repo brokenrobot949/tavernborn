@@ -190,7 +190,7 @@ export function pickSound(events) {
   for (const e of events) {
     let name = null, arg;
     if (e.type === 'levelup') name = 'levelup';
-    else if (e.type === 'cleared' || e.type === 'sitecleared') name = 'clear';
+    else if (e.type === 'cleared' || e.type === 'sitecleared' || e.type === 'built') name = 'clear';
     else if (e.type === 'paragon') name = 'paragon';
     else if (e.type === 'knockout') name = 'knockout';
     else if (e.type === 'loot' && e.equipped) { name = e.tier >= 4 ? 'legendary' : 'loot'; arg = e.tier; }

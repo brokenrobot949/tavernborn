@@ -16,7 +16,7 @@ import { currentQuest, clericFee, payCleric, placeOf, delveTarget } from '../tas
 import { timeOfDay, happeningIn } from '../world.js';
 export { timeOfDay };
 import { subclassName, SKILL_BY_ID, BRANCH_BY_ID } from '../skills.js';
-import { el, num, heroClock, confirmBtn, named } from './dom.js';
+import { el, num, heroClock, named } from './dom.js';
 import { icon } from './icons.js';
 import { shapeFor, pickBy, popRoll, burst, arrival, weatherFor, lootDrop, bossEntrance, healGlow, defeatGhost, rareBanner, movePop } from './scene-fx.js';
 import { foeCanvas } from './foes.js';
@@ -113,7 +113,7 @@ const LINE_LOOK = {
   tavern: ['tavern', 'mug'], rift: ['rift', 'vortex'],
   story: ['story', 'book'], confidence: ['story', 'eye'], bestiary: ['story', 'eye'],
   choice: ['road', 'signpost'], deed: ['grow', 'medal'], festival: ['tavern', 'lantern'],
-  mentor: ['tavern', 'people'], smith: ['tavern', 'hammer'],
+  mentor: ['tavern', 'people'], smith: ['tavern', 'hammer'], built: ['tavern', 'crown'],
   rare: ['crit', 'eye'], mastery: ['skill', 'book'], sitecleared: ['dungeon', 'flag'], bounty: ['quest', 'board'], regular: ['quest', 'heart'], happening: ['road', 'star'],
   place: ['road', 'compass'], renown: ['grow', 'medal'], streak: ['crit', 'flame'],
 };
@@ -466,7 +466,7 @@ export function mountHero(root, app) {
     // Boons running, with the time left in whole minutes.
     const boons = activeBoons(hero);
     const rested = restedOf(hero);
-    const news = happeningIn(hero.region, new Date());
+    const news = happeningIn(hero.region, new Date(), state);
     const bounty = hero.bounty;
     const bKey = boons.map((b) => b.id + Math.ceil((b.until - hero.age) / 60)).join() + (hero.supplies?.potions ?? 0) + '/' + Math.ceil(rested / 60) + '/' + (news?.id ?? '') + '/' + (bounty ? bounty.title + bounty.have : '') + '/' + (hero.streak?.n ?? 0) + (hero.streak?.charm ? 'c' : '');
     if (bKey !== boonKey) {
@@ -497,8 +497,8 @@ export function mountHero(root, app) {
       retirePanel.hidden = !canRetire(hero);
       if (canRetire(hero)) {
         const after = legacyFor(legends + 1);
-        retireNote.textContent = `${hero.name} can retire to the Hall of Legends: a portrait on the wall, a record of the career, and the hero slot freed. Every hero after them earns ${Math.round(after * 100)}% more XP (2% per legend, 10% at most${legends ? `; ${legends} in the Hall already` : ''}). Or keep going: the Planar Rifts are open on the Quests tab, for Paragon ranks, which are titles only. Their gold goes with them, so spend it on tavern upgrades first. Retiring cannot be undone.`;
-        retireRow.replaceChildren(confirmBtn('Retire to the Hall of Legends', 'Tap again: retire for good', () => app.retire(hero.id), 'btn primary grow'));
+        retireNote.textContent = `${hero.name} can retire to the Hall of Legends: a portrait on the wall, a record of the career, and the hero slot freed. Every hero after them earns ${Math.round(after * 100)}% more XP (2% per legend, 10% at most${legends ? `; ${legends} in the Hall already` : ''}). Or keep going: the Planar Rifts are open on the Quests tab, for Paragon ranks, which are titles only. The purse can go with them or stay with the tavern. Retiring cannot be undone.`;
+        retireRow.replaceChildren(el('button', { className: 'btn primary grow', type: 'button', textContent: 'Retire to the Hall of Legends', onclick: () => app.askRetire(hero.id) }));
       }
     }
 

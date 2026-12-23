@@ -17,6 +17,7 @@ import { restWaiting, useRest, mentorWord } from './tavern.js';
 import { noteBounty } from './board.js';
 import { afterWork } from './explore.js';
 import { openDue } from './parcels.js';
+import { putAside, hotMeal, noteTakings } from './house.js';
 
 export function advance(state, seconds) {
   const events = [];
@@ -35,13 +36,17 @@ export function advance(state, seconds) {
     // A task finished while any rest was left counts as rested, so the rest is used up after it.
     if (task.elapsed >= task.duration) {
       const from = events.length;
+      const purse = hero.gold;
       resolveTask(state, hero, task, events);
       noteBounty(state, hero, events, from); // the bounty taken from the notice board, if any
       afterWork(state, hero, task, events, from); // exploring the region and renown there
       afterTask(state, hero, task, events); // choices on the road, and boons running out
       mentorWord(state, hero, events); // once a day of the hero's own, word from a mentor in the Hall
+      hotMeal(state, hero, events); // and once a day, with the kitchen built, a hot meal
       openDue(state, hero, events); // a sealed find left long enough is opened by the hero
-      checkDeeds(hero, events);
+      noteTakings(hero, hero.gold - purse);
+      putAside(state, hero, hero.gold - purse, events); // the building fund's share of what all that brought in
+      checkDeeds(hero, events, state);
       noteCareer(hero); // how the day stands, for the Stats tab's charts
       useRest(hero, task, step);
       hero.currentTask = nextTask(state, hero, events);
@@ -57,7 +62,7 @@ export function summarize(events) {
     quests: [], oddJobs: 0, feats: [], clears: [], chapters: [], opened: [], arrived: [], runsLost: 0, confidence: [], moves: 0,
     found: 0, upgrades: [], soldFor: 0, sealed: 0, openedAlone: 0, trophies: [], paragon: [], riftFloors: 0, choicesAlone: 0, deeds: [],
     rares: [], sites: [], bounties: 0, mastery: 0, errands: [],
-    places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0,
+    places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0, aside: 0, built: [],
   };
   for (const e of events) {
     if (e.xp) s.xp += e.xp;
@@ -77,6 +82,8 @@ export function summarize(events) {
     else if (e.type === 'renown') s.renown.push({ region: e.region, rank: e.rank });
     else if (e.type === 'mapped') s.mapped.push(e.region);
     else if (e.type === 'streak') { if (e.tier) s.streakTop = Math.max(s.streakTop, e.tier); if (e.ended) s.streakEnded = Math.max(s.streakEnded, e.ended); }
+    else if (e.type === 'aside') s.aside += e.aside;
+    else if (e.type === 'built') s.built.push(e.work);
     else if (e.type === 'feat') s.feats.push(e.region);
     else if (e.type === 'cleared') s.clears.push(e.region);
     else if (e.type === 'chapter') s.chapters.push(e.chapter);

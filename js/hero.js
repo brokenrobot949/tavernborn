@@ -15,7 +15,7 @@ export const CHRONICLE_MAX = 200;
 // Highlights (level-ups, dungeons, finished quests, knockouts, Very Rare and Legendary gear) are
 // trimmed last, so up to KEPT_MAX of them outlive the ordinary lines of a busy day.
 export const KEPT_MAX = 60;
-const KEPT_KINDS = new Set(['sitecleared', 'bounty', 'regular', 'deed', 'festival', 'levelup', 'milestone', 'paragon', 'feat', 'knockout', 'boss', 'cleared', 'chapter', 'unlock', 'trophy', 'questdone', 'renown']);
+const KEPT_KINDS = new Set(['sitecleared', 'bounty', 'regular', 'deed', 'festival', 'levelup', 'milestone', 'paragon', 'feat', 'knockout', 'boss', 'cleared', 'chapter', 'unlock', 'trophy', 'questdone', 'renown', 'built']);
 export const isHighlight = (line) => KEPT_KINDS.has(line.k) || (line.k === 'upgrade' && line.tier >= 3) || (line.k === 'mastery' && line.rank >= 3);
 
 export const activeHero = (state) => state.heroes.find((h) => h.id === state.activeHeroId) ?? null;
@@ -133,7 +133,9 @@ export const EXPLORE_FIELDS = () => ({ site: null, siteClears: {}, bounty: null,
 //   riftBests     the deepest floor of the Planar Rifts under each of the Rifts' rules
 //   wisp          the colour chosen for the level 15 wisp (an id from WISP_CHOICES), or null for the class's own
 //   fired         how many times each signature move has fired, by skill id (kept through a respec)
-export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {} }, enchants: {}, mentor: null, mentorDay: null, mentorRescue: null, riftBests: {}, wisp: null, fired: {} });
+//   mealDay       the hero's day of the last hot meal from the tavern's kitchen (js/house.js)
+//   takings       gold brought in from the road today and yesterday (js/house.js, noteTakings), or null
+export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {} }, enchants: {}, mentor: null, mentorDay: null, mentorRescue: null, riftBests: {}, wisp: null, fired: {}, mealDay: null, takings: null });
 // What the streak, exploring, and renown keep on a hero (js/streak.js, js/explore.js): the streak { n, best,
 // charm }, points explored and renown by region, places found by region (a count), and found jobs not yet done.
 export const WORLD_FIELDS = () => ({ streak: { n: 0, best: 0, charm: false }, explore: {}, renown: {}, found: {}, placeJobs: [] });

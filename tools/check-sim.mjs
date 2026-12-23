@@ -18,7 +18,8 @@
 // (tools/check-text.mjs), which sound plays for what, the tavern tune, the default sound settings,
 // and the credits data. Then round five: rare monsters and mastery, lesser delves, story quests by
 // level, the regular, happenings and their errands, and the notice board. Then after round five: the career
-// kept for the charts, the smith, mentors, the Rifts' rules, and Paragon keepsakes. Exits with an error if any check fails.
+// kept for the charts, the smith, mentors, the Rifts' rules, and Paragon keepsakes; the streak, exploring, and
+// renown; the gear round; and the house (the building fund, furnishings, and rounds). Exits with an error if any check fails.
 
 import { advance, summarize } from '../js/sim.js';
 import { newSave, exportSave, importSave, migrate, SAVE_VERSION } from '../js/state.js';
@@ -1655,6 +1656,222 @@ console.log('\nThe streak, exploring, and renown:');
     const up = migrate(older).heroes[0];
     ok(Array.isArray(up.parcels) && up.parcels.length === 0 && JSON.stringify(up.newGear) === '{}', 'a hero from an older save starts with no parcels');
   } finally { PARCEL.seal = false; }
+}
+
+console.log('\nThe house: the building fund, its five rooms, furnishings, and rounds:');
+{
+  const H = await import('../js/house.js');
+  const { HOUSE, roundPrice } = await import('../js/rules.js');
+  const { WORKS, SPOTS, ROUND_GIFTS, ROUND_TOASTS } = await import('../data/house.js');
+  const { ROOMS, FURNISH } = await import('../js/ui/house-art.js');
+  const { DEED_BY_ID } = await import('../data/deeds.js');
+  const DAY = 86400;
+  const rich = (seed, gold, level = 20, region = 'wyrmspire', focus = 'roam') => { const s = placed(seed, 'fighter', 'human', level, region, focus); s.heroes[0].gold = gold; return s; };
+  const build = (s, ...ids) => { const h = H.houseOf(s); for (const id of ids) { h.paid[id] = H.workCost(id); if (!h.order.includes(id)) h.order.push(id); } };
+  const everything = (s) => build(s, ...WORKS.map((w) => w.id));
+  // All the gold there is: in the purse, paid in, and in the tin.
+  const allGold = (s) => s.heroes.reduce((n, h) => n + h.gold, 0) + H.houseOf(s).tin + Object.values(H.houseOf(s).paid).reduce((a, b) => a + b, 0);
+
+  ok(WORKS.length === 5 && WORKS.every((w) => HOUSE.works[w.id] > 0 && w.stages.length === 4 && w.done && ROOMS[w.id]) && SPOTS.length === 6 && SPOTS.every((s) => s.picks.length === HOUSE.furnishings.length && FURNISH[s.id].draw.length === s.picks.length)
+    && ROUND_GIFTS.every((g) => HOUSE.gifts[g.id] > 0) && WORKS.reduce((n, w) => n + HOUSE.works[w.id], 0) === 12_000_000, 'five projects at 12,000,000 gp in all, each with its stages and its room drawn; six places with three pieces each');
+
+  // Paying in.
+  {
+    const s = rich(951, 1_500_000);
+    const h = s.heroes[0], ho = H.houseOf(s), ev = [];
+    const total = allGold(s);
+    const idle = H.payIn(s, h, 1000);
+    const began = H.beginWork(s, h, 'kitchen', ev);
+    const first = H.payIn(s, h, 400_000, ev);
+    const shown = H.stageOf(s, 'kitchen');
+    H.beginWork(s, h, 'gallery', ev); // changed their mind
+    H.payIn(s, h, 100_000, ev);
+    H.beginWork(s, h, 'kitchen', ev);
+    ok(idle === 0 && began && first === 400_000 && shown === WORKS[0].stages[1] && ho.paid.kitchen === 400_000 && ho.paid.gallery === 100_000 && allGold(s) === total && !H.isBuilt(s, 'kitchen'), 'gold is paid into the project in hand, and stays paid when another is built instead');
+    const last = H.payIn(s, h, Infinity, ev);
+    ok(last === 600_000 && h.gold === 400_000 && ho.now === null && H.isBuilt(s, 'kitchen') && ev.filter((e) => e.type === 'built' && e.work === 'kitchen').length === 1 && allGold(s) === total && ho.order.join() === 'kitchen,gallery'
+      && h.chronicle.some((l) => l.text === WORKS[0].done && isHighlight(l)), 'a payment never goes past what is needed; the last one opens the room, once, with a highlight in the Chronicle');
+    ok(!H.beginWork(s, h, 'kitchen') && !H.beginWork(s, h, 'moat') && H.payIn(s, h, -50) === 0, 'a finished project cannot be begun again, nor one that does not exist');
+  }
+
+  // Putting a share aside.
+  {
+    const make = () => { const s = rich(952, 5000, 12, 'peaks'); H.setShare(s, 0.25); H.beginWork(s, s.heroes[0], 'kitchen'); return s; };
+    const one = make(), many = make(), none = rich(952, 5000, 12, 'peaks');
+    const ev = advance(one, 8 * HOUR);
+    for (let i = 0; i < 8 * HOUR; i += 1) advance(many, 1);
+    advance(none, 8 * HOUR);
+    const aside = ev.filter((e) => e.type === 'aside').reduce((n, e) => n + e.aside, 0);
+    ok(JSON.stringify(one) === JSON.stringify(many) && aside > 0, 'with a share put aside, one 8-hour call equals 28,800 one-second calls');
+    const earned = none.heroes[0].gold - 5000;
+    ok(aside === H.paidInto(one, 'kitchen') && Math.abs(aside / earned - 0.25) < 0.02 && allGold(one) === none.heroes[0].gold && summarize(ev).aside === aside, `a quarter of what is earned is a quarter (${aside.toLocaleString('en-US')} of ${earned.toLocaleString('en-US')} gp), none of it lost, and the away card says so`);
+    ok(!H.setShare(one, 0.33) && H.setShare(one, 0) && H.takingsPerDay(one.heroes[0]) > 0, 'only the four shares offered can be chosen, and the takings of the day are known');
+
+    // Nothing being built: the tin. The next project begun has it at once.
+    const t = rich(953, 0, 12, 'peaks');
+    H.setShare(t, 0.5);
+    advance(t, 4 * HOUR);
+    const tin = H.houseOf(t).tin;
+    H.beginWork(t, t.heroes[0], 'cellar');
+    ok(tin > 0 && H.houseOf(t).tin === 0 && H.paidInto(t, 'cellar') === tin, 'with nothing being built the share waits in the tin, and goes to the next project begun');
+
+    // Finished while away, and nothing more put aside once everything is paid for.
+    const f = rich(954, 0);
+    everything(f);
+    H.houseOf(f).paid.kitchen = 999_000;
+    H.houseOf(f).now = 'kitchen';
+    H.setShare(f, 0.5);
+    const fe = advance(f, 6 * HOUR);
+    const paid = fe.filter((e) => e.type === 'aside').reduce((n, e) => n + e.aside, 0);
+    ok(paid === 1000 && H.allBuilt(f) && H.houseOf(f).tin === 0 && summarize(fe).built.join() === 'kitchen', 'a project can open while the game is closed, and the share stops when everything is built');
+  }
+
+  // The kitchen.
+  {
+    const s = rich(955, 0, 12, 'peaks');
+    build(s, 'kitchen');
+    const ev = advance(s, 3 * DAY - 600);
+    const meals = ev.filter((e) => e.type === 'meal');
+    ok(meals.length === 3 && new Set(meals.map((e) => Math.floor(e.at / DAY))).size === 3 && advance(rich(955, 0, 12, 'peaks'), DAY).every((e) => e.type !== 'meal'), 'the kitchen gives one hot meal in each of the hero\'s days, and none before it is built');
+  }
+
+  // The guest wing.
+  {
+    const s = rich(956, 0);
+    const more = () => { const h = createHero(s, { name: 'More', race: 'elf', cls: 'wizard', appearance: defaultAppearance('elf'), baseScores: assignScores('wizard', STANDARD_ARRAY) }); s.heroes.push(h); };
+    while (s.heroes.length < MAX_HEROES) more();
+    const full = !canRecruit(s);
+    build(s, 'guest');
+    const room = canRecruit(s);
+    more();
+    const back = importSave(exportSave(s));
+    let refused = false;
+    try { H.houseOf(s).paid.guest = 5; importSave(exportSave(s)); } catch { refused = true; }
+    ok(full && room && !canRecruit(back) && back.heroes.length === MAX_HEROES + 1 && refused, 'the guest wing makes room for a fourth hero; a save with four heroes and no wing is refused');
+  }
+
+  // The deep cellar.
+  {
+    const s = rich(957, 0);
+    const early = H.setRiftStart(s, 10);
+    build(s, 'cellar');
+    ok(!early && H.setRiftStart(s, 10) && !H.setRiftStart(s, 7) && H.riftStart(s) === 10, 'the floor Rift runs start at can be chosen once the cellar is built, from those offered');
+    setFocus(s.heroes[0], 'rift');
+    const floors = [];
+    for (let i = 0; i < 400 && floors.length < 2; i++) { const was = s.heroes[0].rift; advance(s, 60); const now = s.heroes[0].rift; if (now && !was) floors.push(now.floor); }
+    ok(floors.length > 0 && floors.every((f) => f >= 10 && f <= 12), `runs into the Rifts begin there (seen at floor ${floors.join(', ')})`);
+    // The same floor, with the same dice, in a run begun at the top and one begun at floor 10.
+    const floorXp = (from) => {
+      const r = rich(971, 0);
+      build(r, 'cellar');
+      const h = r.heroes[0];
+      setFocus(h, 'rift');
+      advance(r, 1);
+      h.rift = { ...h.rift, floor: 11, rule: 'still', ...(from ? { from } : {}) };
+      h.currentTask = { ...h.currentTask, kind: 'rift', floor: 11 };
+      const before = h.xp;
+      while (h.xp === before && h.rift?.floor === 11) advance(r, 1);
+      return h.xp - before;
+    };
+    const top = floorXp(null), deep = floorXp(10);
+    ok(top > 0 && Math.abs(deep / top - 1 - HOUSE.deepPay[10]) < 0.02, `and pay more on every floor for it (${top} XP from the top, ${deep} from floor 10)`);
+    const odd = JSON.parse(JSON.stringify(s)); odd.heroes[0].rift = { floor: 12, rule: 'still', potions: 1, from: 11 };
+    ok(migrate(odd).heroes[0].rift.from === undefined, 'a start that was never offered pays nothing extra');
+  }
+
+  // The observatory: tomorrow changed, once a day, for the page and the sim alike.
+  {
+    const s = rich(958, 0, 12, 'peaks');
+    const h = s.heroes[0];
+    const today = new Date(2027, 2, 9, 15), next = new Date(2027, 2, 10, 12), after = new Date(2027, 2, 11, 12);
+    ok(!H.changeTomorrow(s, h, 'rift', today), 'tomorrow cannot be changed before the observatory is built');
+    build(s, 'observatory');
+    const news = (st, d) => JSON.stringify(Object.entries(happeningsOn(d, st)).map(([r, x]) => [r, x.id]));
+    const board = (st, d) => JSON.stringify(postingsOn(d, h, st).map((p) => p.title));
+    const plain = { news: news(null, next), board: board(null, next), rift: riftRuleOn(next).id };
+    const was = { today: riftRuleOn(today, s).id, after: riftRuleOn(after, s).id };
+    const did = H.changeTomorrow(s, h, 'rift', today);
+    const again = H.changeTomorrow(s, h, 'news', today);
+    ok(did && !again && H.changedTomorrow(s, today) === 'rift' && riftRuleOn(next, s).id !== plain.rift && news(s, next) === plain.news && board(s, next) === plain.board && riftRuleOn(today, s).id === was.today && riftRuleOn(after, s).id === was.after, 'one thing about tomorrow can be changed a day, and nothing else moves');
+    let different = 0, tried = 0;
+    for (let d = 1; d <= 60; d++) for (const what of ['news', 'board', 'rift']) {
+      const u = rich(958, 0, 12, 'peaks'); build(u, 'observatory');
+      const day = new Date(2027, 0, d, 9), then = new Date(2027, 0, d + 1, 12);
+      const read = () => (what === 'news' ? news(u, then) : what === 'board' ? board(u, then) : riftRuleOn(then, u).id);
+      const a = read(); H.changeTomorrow(u, u.heroes[0], what, day); tried += 1; if (read() !== a) different += 1;
+    }
+    ok(different === tried, `a change is always a change (${different} of ${tried})`);
+  }
+
+  // Furnishings.
+  {
+    const s = rich(959, 120_000);
+    const h = s.heroes[0];
+    const a = H.buyPiece(s, h, 'cat', 0), b = H.buyPiece(s, h, 'cat', 1), c = H.buyPiece(s, h, 'cat', 2), twice = H.buyPiece(s, h, 'cat', 0);
+    const ho = H.houseOf(s);
+    ok(a === 20_000 && b === 90_000 && c === null && twice === null && h.gold === 10_000 && ho.out.cat === 1 && H.piecesOwned(s) === 2, 'a piece is bought once, at its price, and goes into the room; not without the gold');
+    ok(H.placePiece(s, 'cat', 0) && ho.out.cat === 0 && !H.placePiece(s, 'cat', 2) && H.placePiece(s, 'cat', null) && !('cat' in ho.out) && H.piecesOwned(s) === 2 && h.gold === 10_000, 'a piece already bought can be swapped back or put away for nothing');
+  }
+
+  // Rounds.
+  {
+    const s = rich(960, 60_000_000);
+    const h = s.heroes[0], ho = H.houseOf(s), ev = [];
+    let spent = 0, n = 0, lines = new Set();
+    while (n < 100) { const r = H.buyRound(s, h, ev); if (!r) break; spent += r.price; lines.add(r.toast); n += 1; if (n === 50) checkDeedsFor(h, ev, s); }
+    ok(n === 100 && spent === 50_500_000 && h.gold === 9_500_000 && roundPrice(100) === 1_010_000 && ho.slate[0].name === 'Test' && ho.slate[0].n === 100 && lines.size === ROUND_TOASTS.length && [...lines].every((t) => t.includes('Test buys a round')), 'each round costs 10,000 gp more than the last (100 of them: 50,500,000), and is chalked up by name');
+    ok(ev.filter((e) => e.type === 'gift').map((e) => e.gift).join() === 'known,tankard,motto,goose,title,brass' && h.deeds.includes('friend') && DEED_BY_ID.friend.title === 'Friend of the House' && H.nextGift(s) === null, 'all six things come of them, in order, and the fiftieth makes the hero a Friend of the House');
+    const bare = rich(961, 9_999);
+    const motto = Number(Object.keys(SIGN.mottoRounds)[0]);
+    const closed = !signOpen(bare, null, motto);
+    ok(H.buyRound(bare, bare.heroes[0]) === null && bare.heroes[0].gold === 9_999 && closed && signOpen(s, null, motto), 'no round on credit; the new line for the sign waits for the tenth');
+    // With everything built, the tin pays toward the next round.
+    const t = rich(962, 3_000);
+    everything(t);
+    H.houseOf(t).tin = 8_000;
+    const r = H.buyRound(t, t.heroes[0]);
+    ok(r?.price === 2_000 && t.heroes[0].gold === 1_000 && H.houseOf(t).tin === 0, 'with everything built, what is left in the tin comes off the next round');
+  }
+
+  // Leaving the purse.
+  {
+    const duo = (gold) => { const s = rich(963, gold); const h = createHero(s, { name: 'Heir', race: 'elf', cls: 'wizard', appearance: defaultAppearance('elf'), baseScores: assignScores('wizard', STANDARD_ARRAY) }); s.heroes.push(h); return s; };
+    const a = duo(1_300_000);
+    H.beginWork(a, a.heroes[0], 'kitchen');
+    const total = allGold(a);
+    const legend = retire(a, a.heroes[0].id, { leave: true });
+    ok(legend.gave === 1_300_000 && legend.gold === 1_300_000 && H.isBuilt(a, 'kitchen') && H.houseOf(a).tin === 300_000 && allGold(a) === total && a.heroes[0].name === 'Heir' && a.heroes[0].chronicle.some((l) => l.text.includes('Test leaves 1,300,000 gp')), 'a purse left to the tavern pays for the project in hand, the rest waits in the tin, and the next hero\'s Chronicle says so');
+    const b = duo(65_000);
+    everything(b);
+    retire(b, b.heroes[0].id, { leave: true });
+    ok(H.houseOf(b).rounds === 3 && H.houseOf(b).tin === 5_000 && H.houseOf(b).slate[0].name === 'Test', 'with everything built it buys rounds until it runs out (65,000 gp: three, and 5,000 in the tin)');
+    const c = duo(65_000);
+    ok(!('gave' in retire(c, c.heroes[0].id)) && allGold(c) === 0, 'or it goes with them, as before');
+    const alone = rich(964, 50_000);
+    retire(alone, alone.heroes[0].id, { leave: true });
+    ok(alone.heroes.length === 0 && H.houseOf(alone).tin === 50_000, 'the last hero of a tavern can leave a purse too');
+  }
+
+  // The save string, mending, and older saves.
+  {
+    const s = rich(965, 30_000_000);
+    const h = s.heroes[0];
+    for (const id of ['cellar', 'observatory']) { H.beginWork(s, h, id); H.payIn(s, h, Infinity); }
+    H.beginWork(s, h, 'guest'); H.payIn(s, h, 123_456); H.setShare(s, 0.1); H.setRiftStart(s, 15);
+    H.changeTomorrow(s, h, 'board', new Date(s.lastSavedAt)); H.buyPiece(s, h, 'floor', 2); H.buyRound(s, h); H.houseOf(s).tin = 77;
+    advance(s, HOUR);
+    const back = importSave(exportSave(s));
+    ok(JSON.stringify(back.tavern.house) === JSON.stringify(s.tavern.house) && JSON.stringify(back.heroes[0].takings) === JSON.stringify(h.takings), 'the whole house travels in the save string');
+    const bad = JSON.parse(JSON.stringify(s));
+    bad.tavern.house = { paid: { kitchen: 9e9, moat: 5, gallery: 'lots' }, order: ['moat', 'kitchen', 'kitchen'], now: 'kitchen', share: 0.9, tin: -4, start: 15, statue: 'x', changes: ['junk', { day: 3, what: 'weather' }], owned: { cat: [0, 0, 7], sky: [1] }, out: { cat: 2, sky: 1 }, rounds: 'many', slate: [{ name: 'A', n: 2 }, null] };
+    bad.heroes[0].takings = { day: 'x' };
+    const m = migrate(bad);
+    ok(JSON.stringify(m.tavern.house) === JSON.stringify({ ...H.newHouse(), paid: { kitchen: 1_000_000 }, order: ['kitchen'], owned: { cat: [0] }, slate: [{ name: 'A', n: 2 }] }) && m.heroes[0].takings === null, 'anything in it that cannot be read is dropped');
+    const old = JSON.parse(JSON.stringify(rich(966, 5)));
+    delete old.tavern.house; delete old.heroes[0].mealDay; delete old.heroes[0].takings;
+    const up = migrate(old);
+    ok(JSON.stringify(up.tavern.house) === JSON.stringify(H.newHouse()) && up.heroes[0].mealDay === null && up.heroes[0].gold === 5 && advance(up, HOUR).length > 0, 'a tavern from an older save starts with nothing built and nothing owed');
+  }
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed.');

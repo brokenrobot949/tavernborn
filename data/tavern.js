@@ -95,7 +95,7 @@ export const RIFT_TEXT = {
   miss: ['Floor {floor} is passed, though not tidily.', 'Floor {floor} holds. The hero, briefly, does not.'],
   crit: 'Floor {floor} surrenders before the question is finished.',
   fumble: 'Floor {floor} turns out to be a ceiling. This is established the hard way.',
-  ko: 'Knocked out on floor {floor} of the Planar Rifts and returned to The Wobbly Griffin through a door that was not there before. The next run starts from floor 1.',
+  ko: 'Knocked out on floor {floor} of the Planar Rifts and returned to The Wobbly Griffin through a door that was not there before. The next run starts from floor {start}.',
   warden: 'Floor {floor}: a Warden of the Rifts stands aside and leaves something on the step.',
   deepest: 'Floor {floor} is the deepest {name} has been. Nobody at The Wobbly Griffin believes it.',
 };
@@ -123,7 +123,7 @@ export const RETIRE_OFFER = {
   text: [
     '{name} has gone as far as the road goes. The barkeep has started calling them by their first name.',
     'They can retire to the Hall of Legends: their portrait goes on the wall, and every hero who comes after learns a little faster for it. Or they can keep going, into the Planar Rifts, for Paragon ranks that are titles and nothing else.',
-    'There is no wrong answer and no hurry. The Retire button stays on the Hero tab. A retiring hero takes their gold with them, so the tavern upgrades are worth a look first.',
+    'There is no wrong answer and no hurry. The Retire button stays on the Hero tab.',
   ],
 };
 export const RETIRED = '{name} hangs up the {weapon} at The Wobbly Griffin and joins the Hall of Legends. The barkeep moves the portrait twice before it is straight.';
@@ -186,9 +186,12 @@ export const SIGN = {
     'Credit given to heroes of good standing',
     'Est. some time ago',
     'As mentioned in dispatches',
+    'The next one is on the house',
   ],
   // Mottos unlocked by a Paragon rank, by index into `mottos`.
   mottoParagon: { 9: 2 },
+  // And one unlocked by rounds bought at the bar (HOUSE.gifts.motto, js/rules.js).
+  mottoRounds: { 10: 10 },
 };
 
 // ----- after round five: the smith, mentors, the Rifts' rules, and Paragon keepsakes -----

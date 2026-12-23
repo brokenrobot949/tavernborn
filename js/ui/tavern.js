@@ -1,6 +1,7 @@
-// Tavern tab: the inn sign, the common room (the roster standing about, the trophy plaques, and a
-// line overheard at the bar), a festival card while one runs, then sections behind tabs: the
-// travelling merchant; upgrades; the smith (js/ui/smithy.js); heroes; the Hall of
+// Tavern tab: the inn sign, the common room (the roster standing about, the trophy plaques, and the new
+// rooms along from it), the bar (a line overheard, a round for the house, and the slate), a festival card while
+// one runs, then sections behind tabs: the travelling merchant; the house (js/ui/house.js: the building fund and
+// furnishings, with the older upgrades); the smith (js/ui/smithy.js); heroes; the Hall of
 // Legends (with mentors) and the trophy wall; the bard, who sings back the story chapters the tavern has heard;
 // the cleric and respec; and settings, the save string, and the workshop links.
 //
@@ -10,7 +11,7 @@
 import { exportSave, importSave } from '../state.js';
 import { clericFee, payCleric, foeName } from '../tasks.js';
 import { respec, respecCost, subclassName, BRANCH_BY_ID } from '../skills.js';
-import { respecPrice, MAX_HEROES, MAX_LEVEL, REST } from '../rules.js';
+import { respecPrice, MAX_LEVEL, REST } from '../rules.js';
 import { UPGRADES, TROPHIES, TROPHY_COLORS, BAR_TALK, BARD, SIGN, BAR_TALK_PARAGON, MENTOR_TEXT, PARAGON_KEEPSAKES } from '../../data/tavern.js';
 import { CHAPTERS, STORY_TITLE } from '../../data/story.js';
 import { REGIONS } from '../../data/regions.js';
@@ -25,6 +26,9 @@ import { TIERS } from '../../data/items.js';
 import { SLOT_BY_ID } from '../loot.js';
 import { upgradeRank, upgradePrice, upgradeEffect, maxRank, buyUpgrade, trophyWall, canRecruit, canRetire, paragonTitle, portraitOf, nameTavern, signOf, paintSign, TAVERN_NAME_MAX, restedOf, tavernParagon, signOpen, mentorOf, menteeOf, chooseMentor } from '../tavern.js';
 import { smithPanel, smithKey } from './smithy.js';
+import { mountHouse } from './house.js';
+import { heroRooms, hasGift } from '../house.js';
+import { BAR_TALK_KNOWN, BAR_TALK_GOOSE } from '../../data/house.js';
 import { el, confirmBtn, num, sectionTabs, named, getTavernName, DEFAULT_TAVERN, pressBtn } from './dom.js';
 import { drawPortrait } from './legacy.js';
 import { icon } from './icons.js';
@@ -128,7 +132,7 @@ export function mountTavern(root, app) {
     const s = signOf(state);
     const board = SIGN.boards.find((b) => b.id === s.board);
     const ink = SIGN.inks.find((b) => b.id === s.ink);
-    const key = JSON.stringify([s, getTavernName(), signEditor.hidden, tavernParagon(state)]);
+    const key = JSON.stringify([s, getTavernName(), signEditor.hidden, tavernParagon(state), hasGift(state, 'motto')]);
     if (key === signKey) return;
     signKey = key;
     for (const [k, v] of Object.entries({ '--sign-wood': board.wood, '--sign-grain': board.grain, '--sign-rim': board.rim, '--sign-ink': ink.ink, '--sign-trim': ink.trim })) signBoard.style.setProperty(k, v);
@@ -182,15 +186,14 @@ export function mountTavern(root, app) {
   const merchantBox = el('div', {});
   let merchantKey = '';
 
+  // ----- the house: the building fund, furnishings, and the bar -----
+  const house = mountHouse({ app, commonRoom, upgrades: el('div', {}, upgradesNote, upgradesBox) });
+
   const page = (id, label, glyph, ...kids) => ({ id, label, icon: icon(glyph), node: el('div', {}, ...kids) });
   const pages = [
     page('merchant', 'Merchant', 'cart',
       el('section', { className: 'panel' }, merchantBox)),
-    page('upgrades', 'Upgrades', 'hammer',
-      el('section', { className: 'panel' },
-        el('h3', { textContent: 'Upgrades' }),
-        upgradesNote,
-        upgradesBox)),
+    page('upgrades', 'House', 'hammer', house.node),
     page('smith', 'Smith', 'weapon',
       el('section', { className: 'panel smith' }, smithBox)),
     page('heroes', 'Heroes', 'people',
@@ -250,7 +253,7 @@ export function mountTavern(root, app) {
       signBoard),
     signEditor,
     commonRoom.room,
-    el('div', { className: 'bar-talk-box' }, icon('mug'), talk),
+    el('div', { className: 'at-bar' }, el('div', { className: 'bar-talk-box' }, icon('mug'), talk), house.bar),
     festivalBox,
     tabs.nav,
     ...pages.map((p) => p.node),
@@ -259,16 +262,24 @@ export function mountTavern(root, app) {
   // The common room (js/ui/common-room.js): the hearth, the wall, and the heroes walking about; the
   // window shows the time of day. And one line overheard at the bar.
   // While a festival runs, every other line overheard is about it.
-  function drawRoom(state) {
+  function drawRoom(state, hero) {
     const fest = festivalOn(new Date());
     commonRoom.setTime(timeOfDay());
     commonRoom.setFestival(fest?.deco);
-    commonRoom.update(state);
+    // While furniture is being moved the heroes step out, and the room stays in sight above the pieces.
+    const moving = tabs.current() === 'upgrades' && house.furnishing();
+    if (!moving) house.leave();
+    root.classList.toggle('furnishing', moving);
+    commonRoom.update(state, house.trying());
+    const toast = house.toast(); // the last round's line stays a while
+    if (toast) { talkAt = -1; if (talk.textContent !== named(toast)) talk.textContent = named(toast); return; }
     const at = Math.floor(Date.now() / 1000 / TALK_SECONDS);
     if (at !== talkAt) {
       talkAt = at;
+      const rounds = [...(hasGift(state, 'known') ? BAR_TALK_KNOWN : []), ...(hasGift(state, 'goose') ? BAR_TALK_GOOSE : [])];
       const star = paragonStar(state);
       talk.textContent = named(fest && at % 2 ? fest.talk[Math.floor(at / 2) % fest.talk.length]
+        : rounds.length && at % 4 === 2 ? rounds[Math.floor(at / 4) % rounds.length].replace(/\{name\}/g, hero.name)
         : star && at % 3 === 0 ? BAR_TALK_PARAGON[Math.floor(at / 3) % BAR_TALK_PARAGON.length].replace(/\{name\}/g, star)
         : BAR_TALK[at % BAR_TALK.length]);
     }
@@ -292,7 +303,7 @@ export function mountTavern(root, app) {
     ];
     if (joined) kids.push(el('p', { className: 'hint', textContent: `${hero.name} has joined in this year already.` }));
     else kids.push(el('div', { className: 'row' }, el('button', { className: 'btn primary', type: 'button', textContent: f.join, onclick: () => {
-      if (current && joinFestival(current.state, current.hero, new Date())) { checkDeeds(current.hero); sfx('levelup'); app.changed(); }
+      if (current && joinFestival(current.state, current.hero, new Date())) { checkDeeds(current.hero, [], current.state); sfx('levelup'); app.changed(); }
     } })));
     festivalBox.replaceChildren(...kids);
   }
@@ -322,7 +333,7 @@ export function mountTavern(root, app) {
         : confirmBtn(`${num(price)} gp`, 'Tap again: buy', () => {
           if (!current) return;
           const r = buyWare(current.state, current.hero, w.id, new Date());
-          if (r) { checkDeeds(current.hero); sfx('coins'); app.changed(); }
+          if (r) { checkDeeds(current.hero, [], current.state); sfx('coins'); app.changed(); }
         }, 'btn primary');
       if (!sold) b.disabled = hero.gold < price;
       const boon = w.boon ? BOON_TEXT[w.boon[0]].does : '';
@@ -436,7 +447,7 @@ export function mountTavern(root, app) {
   }
 
   function drawRoster(state) {
-    const key = JSON.stringify([state.activeHeroId, state.heroes.map((h) => [h.id, h.name, h.level, h.knockedOutUntil != null, h.subclass, portraitOf(h), h.mentor]), state.tavern.legends.length]);
+    const key = JSON.stringify([state.activeHeroId, state.heroes.map((h) => [h.id, h.name, h.level, h.knockedOutUntil != null, h.subclass, portraitOf(h), h.mentor]), state.tavern.legends.length, heroRooms(state)]);
     if (key === rosterKey) return;
     rosterKey = key;
     restBars.clear();
@@ -447,7 +458,7 @@ export function mountTavern(root, app) {
       const status = (active ? 'Out adventuring' : h.knockedOutUntil != null ? 'Waiting at the tavern, still on the good bench' : 'Waiting at the tavern') + (mentor ? `. Mentored by ${mentor.name}` : '');
       const buttons = [];
       if (!active) buttons.push(el('button', { className: 'btn primary', type: 'button', textContent: 'Send out', onclick: () => app.switchHero(h.id) }));
-      if (canRetire(h)) buttons.push(confirmBtn('Retire', 'Tap again: retire for good', () => app.retire(h.id)));
+      if (canRetire(h)) buttons.push(el('button', { className: 'btn', type: 'button', textContent: 'Retire', onclick: () => app.askRetire(h.id) }));
       buttons.push(confirmBtn('Dismiss', 'Tap again: gone for good', () => app.dismiss(h.id)));
       const face = el('canvas', { className: 'portrait', attrs: { 'aria-label': `Portrait of ${h.name}` } });
       drawPortrait(face, portraitOf(h), 1);
@@ -467,12 +478,12 @@ export function mountTavern(root, app) {
         el('div', { className: 'row' }, ...buttons));
     });
     const kids = [
-      el('p', { className: 'hint', textContent: `${state.heroes.length} of ${MAX_HEROES} rooms taken. One hero adventures at a time. The others wait at the tavern exactly as you left them: no time passes for them, so they earn nothing and risk nothing until they are sent out again, but they do get some rest.` }),
+      el('p', { className: 'hint', textContent: `${state.heroes.length} of ${heroRooms(state)} rooms taken. One hero adventures at a time. The others wait at the tavern exactly as you left them: no time passes for them, so they earn nothing and risk nothing until they are sent out again, but they do get some rest.` }),
       el('ul', { className: 'roster' }, ...rows),
       el('p', { className: 'hint', textContent: `Well Rested: every three hours a hero waits here banks an hour of rest, up to a full day. Sent out, they earn ${pct(REST.xp)} more XP from everything until the rest runs out. Time spent recovering on the good bench does not use it up.` }),
     ];
     if (canRecruit(state)) kids.push(el('div', { className: 'row' }, el('button', { className: 'btn', type: 'button', textContent: 'Recruit a new hero', onclick: () => app.recruit() })));
-    else kids.push(el('p', { className: 'hint', textContent: `All ${MAX_HEROES} rooms are taken. A hero who reaches level ${MAX_LEVEL} can retire to the Hall and free a room; dismissing one frees it too, with no legend and no bonus.` }));
+    else kids.push(el('p', { className: 'hint', textContent: `All ${heroRooms(state)} rooms are taken. A hero who reaches level ${MAX_LEVEL} can retire to the Hall and free a room; dismissing one frees it too, with no legend and no bonus.` }));
     kids.push(el('p', { className: 'hint', textContent: 'Dismissing a hero sends them home for good. Only retirement puts a hero in the Hall.' }));
     rosterBox.replaceChildren(...kids);
   }
@@ -538,7 +549,8 @@ export function mountTavern(root, app) {
           stat('Monsters in the Bestiary', num(l.monsters ?? 0)),
           stat('Natural 20s', num(s.natural20s ?? 0)),
           l.riftBest ? stat('Deepest in the Rifts', `floor ${l.riftBest}`) : null,
-          stat('Gold at retirement', `${num(l.gold ?? 0)} gp`)),
+          stat('Gold at retirement', `${num(l.gold ?? 0)} gp`),
+          l.gave ? stat('Left to the tavern', `${num(l.gave)} gp`) : null),
         mentorRow);
     });
     hallBox.replaceChildren(el('p', { className: 'hint', textContent: intro }), ...(legends.length ? [el('p', { className: 'hint', textContent: MENTOR_TEXT.about })] : []), ...(cards.length ? [el('ul', { className: 'hall' }, ...cards)] : []));
@@ -613,13 +625,14 @@ export function mountTavern(root, app) {
 
   function update(state, hero) {
     current = { state, hero };
-    drawRoom(state);
+    drawRoom(state, hero);
     drawSign(state, hero);
     drawFestival(state, hero);
     drawMerchant(state, hero);
     drawCase(state);
     drawBard(state);
     drawUpgrades(state, hero);
+    house.update(state, hero);
     drawSmith(state, hero);
     drawTrophies(state);
     drawCleric(hero);

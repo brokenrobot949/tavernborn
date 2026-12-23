@@ -11,7 +11,7 @@ import { BOUNTIES, BOARD_TEXT } from '../data/board.js';
 import { MONSTERS, MONSTER_BY_ID } from '../data/monsters.js';
 import { REGION_BY_ID } from '../data/regions.js';
 import { goldUnit, workXp } from './rules.js';
-import { dayOf, mix } from './world.js';
+import { dayOf, mix, shiftOn } from './world.js';
 import { chronicle } from './hero.js';
 import { restedXp } from './tavern.js';
 import { giveLoot, giveXp } from './tasks.js';
@@ -26,11 +26,22 @@ export function bountyReward(kind, level) {
   return { gold: Math.max(5, Math.round((b.gold * goldUnit(level)) / 5) * 5), xp: workXp(level, b.xp), piece: b.piece };
 }
 
-// Today's three postings for a hero, where they stand: [{ kind, title, about, monster, need }].
-export function postingsOn(date, hero) {
+// The second and third kinds on a day's board. On a day the observatory changed (js/house.js) the board is
+// drawn again until both are other than what was coming; `turn` is which drawing that was (0 the usual).
+const kindsOn = (day, turn) => [[SECOND, 2], [THIRD, 4]].map(([list, salt]) => list[Math.floor(mix(day * 17 + salt, 31 + 100 * turn) * list.length)]);
+function boardTurn(day, shift) {
+  if (!shift) return 0;
+  const [a, b] = kindsOn(day, 0);
+  for (let turn = 1; turn < 60; turn++) { const [c, d] = kindsOn(day, turn); if (c !== a && d !== b) return turn; }
+  return 1;
+}
+
+// A day's three postings for a hero, where they stand: [{ kind, title, about, monster, need }].
+export function postingsOn(date, hero, state = null) {
   const day = dayOf(date);
   const region = hero.region;
-  const from = (list, salt) => list[Math.floor(mix(day * 17 + salt, 31) * list.length)];
+  const turn = boardTurn(day, shiftOn(state, 'board', day));
+  const from = (list, salt) => list[Math.floor(mix(day * 17 + salt, 31 + 100 * turn) * list.length)];
   const near = MONSTERS[region].filter((m) => m.level <= hero.level + 1);
   const quarry = near.length ? near : MONSTERS[region];
   const make = (kind, salt, not = null) => {
@@ -50,7 +61,7 @@ export const canTake = (hero, date) => hero.bountyDay !== dayOf(date);
 
 // Take posting `index` from today's board. Returns the bounty, or null.
 export function takeBounty(state, hero, index, date) {
-  const p = postingsOn(date, hero)[index];
+  const p = postingsOn(date, hero, state)[index];
   if (!p || !canTake(hero, date)) return null;
   if (hero.bounty) chronicle(hero, 'story', fill(BOARD_TEXT.dropped, { title: hero.bounty.title }));
   hero.bountyDay = dayOf(date);

@@ -1,6 +1,6 @@
 // Deeds and titles (after Phase 7). A deed is done once, by one hero, and writes a Chronicle line.
 // Each comes with a title the hero may wear after their name, chosen on the Gear tab.
-// `test(hero)` reads only the hero; js/deeds.js checks the deeds not yet done after every task and
+// `test(hero, state)` reads the hero (and, for the rounds bought at the bar, the tavern); js/deeds.js checks the deeds not yet done after every task and
 // after anything the player does. Voice: a dry chronicler; no exclamation marks.
 
 import { MONSTERS, COMMON_COUNT } from './monsters.js';
@@ -9,6 +9,7 @@ import { SITE_LIST } from './sites.js';
 import { REGIONS } from './regions.js';
 import { PLACE_LIST, RENOWN_RANKS } from './places.js';
 import { renownRank } from '../js/explore.js';
+import { HOUSE } from '../js/rules.js';
 
 const all = (hero) => Object.values(hero.gear).filter(Boolean);
 const COMMON = Object.values(MONSTERS).flat();
@@ -56,6 +57,7 @@ export const DEEDS = [
   { id: 'timely', name: 'On the Spot', about: 'Run 10 errands for the day\'s happenings.', title: 'the Timely', test: (h) => (h.stats.errands ?? 0) >= 10 },
   { id: 'cartographer', name: 'Every Corner', about: `Find every place on the road while exploring, all ${PLACE_LIST.length}.`, title: 'the Cartographer', test: (h) => (h.stats.places ?? 0) >= PLACE_LIST.length },
   { id: 'unstoppable', name: 'Unstoppable', about: 'Keep a streak going for 100 rolls.', title: 'the Unstoppable', test: (h) => (h.stats.bestStreak ?? 0) >= 100 },
+  { id: 'friend', name: 'On the House', about: `Belong to a tavern where ${HOUSE.gifts.title} rounds have been bought for the house.`, title: 'Friend of the House', test: (h, s) => (s?.tavern?.house?.rounds ?? 0) >= HOUSE.gifts.title },
   // The highest renown in a region: its last rank's name is the title.
   ...REGIONS.map((r) => ({ id: `renown_${r.id}`, name: `Renowned in ${r.name}`, about: `Reach the highest renown in ${r.name}.`, title: RENOWN_RANKS[r.id][4], test: (h) => renownRank(h, r.id) >= 5 })),
 ];
