@@ -2,8 +2,8 @@
 // ribbon bookmarks, one per branch (Might red, Guard blue, Fortune gold); the branch drawn as its five rows of
 // seals (js/skills.js, `ROWS`): a round seal for a passive, with pips for its ranks; a diamond for a signature move,
 // the two of a fork joined by "or"; a great star for the capstone. Learned seals are pressed in the branch's colour
-// and keep a low glow. Tapping a seal opens its card under the tree, set like a handbook's sidebar, with the rule,
-// its Chronicle line, and the Learn (or Raise) button.
+// and keep a low glow. Tapping a seal slides its card up from the bottom of the screen, set like a handbook's
+// sidebar, with the rule, its Chronicle line, and the Learn (or Raise) button, so the button is always in reach.
 // "What they do" adds every learned skill up into a stat block, with how often each move has fired
 // (`hero.fired`). Subclass and Abilities show only while they wait.
 // Everything here is banked until the player spends it; nothing on this tab ever blocks the hero.
@@ -54,7 +54,7 @@ const SUMMARY = [
   ['Rolls', [['roll', (v) => `+${v} on every roll`], ['rollRoam', (v) => `+${v} against roaming monsters`], ['rollQuest', (v) => `+${v} on quests`], ['rollDelve', (v) => `+${v} in dungeon rooms`], ['rollBoss', (v) => `+${v} against bosses`]]],
   ['Critical hits', [['crit', (v) => `on a ${20 - v} or better`], ['critReward', (v) => `pay ${times(1.5 + v)} the reward`]]],
   ['Failed rolls', [['missReward', (v) => `pay ${pct(0.5 + v)} of the reward`]]],
-  ['Experience', [['xp', (v) => `${pct(v)} more from everything`], ['xpRoam', (v) => `${pct(v)} more from roaming`], ['xpQuest', (v) => `${pct(v)} more from quests`], ['xpDelve', (v) => `${pct(v)} more from dungeon rooms`], ['xpBoss', (v) => `${pct(v)} more from bosses`]]],
+  ['Experience', [['xp', (v) => `${pct(v)} more from everything`], ['steady', (v) => `1% more for each hour since the last knockout, up to ${pct(v)}`], ['xpRoam', (v) => `${pct(v)} more from roaming`], ['xpQuest', (v) => `${pct(v)} more from quests`], ['xpDelve', (v) => `${pct(v)} more from dungeon rooms`], ['xpBoss', (v) => `${pct(v)} more from bosses`]]],
   ['Gold', [['gold', (v) => `${pct(v)} more from everything`], ['goldRoam', (v) => `${pct(v)} more from roaming`], ['goldQuest', (v) => `${pct(v)} more from quests`], ['goldDelve', (v) => `${pct(v)} more from dungeon rooms`], ['goldBoss', (v) => `${pct(v)} more from bosses`], ['potionPrice', (v) => `potions ${pct(v)} cheaper`]]],
   ['Damage taken', [['dr', (v) => `${pct(v)} less everywhere`], ['drRoam', (v) => `${pct(v)} less while roaming`], ['drQuest', (v) => `${pct(v)} less on quests`], ['drDelve', (v) => `${pct(v)} less in dungeon rooms`], ['drBoss', (v) => `${pct(v)} less from bosses`], ['drTrap', (v) => `${pct(v)} less from traps`]]],
   ['Dodging', [['dodge', (v) => `a ${pct(v)} chance to halve a hit`]]],
@@ -83,17 +83,13 @@ function firedText(n, type) {
 // `app.changed()` saves and redraws after a choice.
 export function mountSkills(root, app) {
   let shown = null; // branch id on display
-  let sel = null; // skill id whose card is open
+  let sel = null; // skill id whose card is open, or null
+  let rising = false; // the card is being opened now, rather than redrawn
   let picked = null; // subclass tapped but not yet confirmed
   let view = 'tree'; // which section shows: the tree, what they do, or a waiting choice (subclass, abilities)
   let key = '';
   let heroId = null;
   let counters = []; // [span, skill id]: fire counts, kept current without a redraw
-
-  // The card that opens first: the first seal that can be learned, else the first not learned, else the capstone.
-  function firstSel(hero, branch) {
-    return (branch.skills.find((s) => whyNot(hero, s.id) === null) ?? branch.skills.find((s) => !hero.skills.includes(s.id)) ?? branch.skills.at(-1)).id;
-  }
 
   function draw(hero) {
     const tree = treeFor(hero);
@@ -152,7 +148,7 @@ export function mountSkills(root, app) {
 
     // ----- the tree -----
     const branch = tree.branches.find((b) => b.id === shown) ?? tree.branches[0];
-    if (!branch.skills.some((s) => s.id === sel)) sel = firstSel(hero, branch);
+    if (!branch.skills.some((s) => s.id === sel)) sel = null;
     const ribbons = el('div', { className: 'hb-ribbons' }, ...tree.branches.map((b) => {
       const n = pointsIn(hero, b.id);
       const r = pressBtn('', b.id === branch.id, () => { shown = b.id; sel = null; update.force(); }, 'hb-ribbon k-' + b.kind);
@@ -180,7 +176,7 @@ export function mountSkills(root, app) {
         const capstone = i === branch.skills.length - 1;
         const shape = capstone ? 'cap' : s.sig ? 'sig' : 'pas';
         const state = rank ? ' on' + (why === null ? ' can' : '') : why === null ? ' can' : taken ? ' gone' : open ? '' : ' lock';
-        const b = pressBtn('', s.id === sel, () => { sel = s.id; update.force(); }, `hb-seal ${shape}${state}`);
+        const b = pressBtn('', s.id === sel, () => { rising = sel === null; sel = sel === s.id ? null : s.id; update.force(); if (sel) inSight(); }, `hb-seal ${shape}${state}`);
         b.append(icon(capstone ? 'star' : skillIcon(s)));
         b.setAttribute('aria-label', `${s.name}: ${rank >= ranks ? 'learned' : rank ? `rank ${rank} of ${ranks}` : why === null ? 'can be learned' : 'not yet'}`);
         if (fork && k === 1) cells.push(el('span', { className: 'hb-or', textContent: 'or' }));
@@ -190,31 +186,37 @@ export function mountSkills(root, app) {
       rows.push(el('div', { className: 'hb-row' + (fork ? ' fork' : '') }, ...cells));
     });
 
-    // The card for the chosen seal.
-    const sIdx = branch.skills.findIndex((k) => k.id === sel);
-    const s = branch.skills[sIdx];
-    const capstone = sIdx === branch.skills.length - 1;
-    const ranks = s.ranks ?? 1;
-    const rank = rankOf(hero, s.id);
-    const why = whyNot(hero, s.id);
-    const row = ROWS.findIndex((rw) => rw.includes(sIdx));
-    const kind = capstone ? 'Capstone' : s.sig ? (row % 2 === 1 ? 'Signature move, one of a pair' : 'Signature move') : ranks > 1 ? `Passive, rank ${rank} of ${ranks}` : 'Passive';
-    const quote = String(s.learn ?? '').replace(/^Learned [^.]*\.\s*/, '').replaceAll('{name}', hero.name);
-    const action = why === null
-      ? confirmBtn(rank ? `Raise to rank ${rank + 1} for 1 point` : 'Learn for 1 point', rank ? 'Tap again to raise it' : 'Tap again to learn', act(() => learnSkill(hero, s.id)), 'btn primary hb-learn')
-      : rank >= ranks
-        ? el('p', { className: 'hb-state learned' }, icon('check'), el('span', { textContent: ranks > 1 ? 'Learned in full.' : 'Learned.' }), s.sig ? count(s.id) : null)
-        : el('p', { className: 'hb-state' }, icon('lock'), el('span', { textContent: why }));
-    const card = el('div', { className: 'hb-card' },
-      el('strong', { className: 'hb-card-name', textContent: s.name }),
-      el('span', { className: 'hb-card-kind', textContent: kind }),
-      el('p', { className: 'hb-card-text', textContent: s.text }),
-      quote ? el('p', { className: 'hb-card-quote', textContent: `"${quote}"` }) : null,
-      action);
+    // The card for the chosen seal, if one is chosen.
+    const sealCard = () => {
+      const sIdx = branch.skills.findIndex((k) => k.id === sel);
+      const s = branch.skills[sIdx];
+      const capstone = sIdx === branch.skills.length - 1;
+      const ranks = s.ranks ?? 1;
+      const rank = rankOf(hero, s.id);
+      const why = whyNot(hero, s.id);
+      const row = ROWS.findIndex((rw) => rw.includes(sIdx));
+      const kind = capstone ? 'Capstone' : s.sig ? (row % 2 === 1 ? 'Signature move, one of a pair' : 'Signature move') : ranks > 1 ? `Passive, rank ${rank} of ${ranks}` : 'Passive';
+      const quote = String(s.learn ?? '').replace(/^Learned [^.]*\.\s*/, '').replaceAll('{name}', hero.name);
+      const action = why === null
+        ? confirmBtn(rank ? `Raise to rank ${rank + 1} for 1 point` : 'Learn for 1 point', rank ? 'Tap again to raise it' : 'Tap again to learn', act(() => learnSkill(hero, s.id)), 'btn primary hb-learn')
+        : rank >= ranks
+          ? el('p', { className: 'hb-state learned' }, icon('check'), el('span', { textContent: ranks > 1 ? 'Learned in full.' : 'Learned.' }), s.sig ? count(s.id) : null)
+          : el('p', { className: 'hb-state' }, icon('lock'), el('span', { textContent: why }));
+      return el('div', { className: 'hb-card' + (rising ? ' rise' : ''), attrs: { role: 'region', 'aria-label': s.name } },
+        el('button', { type: 'button', className: 'hb-close', textContent: 'Close', onclick: () => { sel = null; update.force(); } }),
+        el('strong', { className: 'hb-card-name', textContent: s.name }),
+        el('span', { className: 'hb-card-kind', textContent: kind }),
+        el('p', { className: 'hb-card-text', textContent: s.text }),
+        quote ? el('p', { className: 'hb-card-quote', textContent: `"${quote}"` }) : null,
+        action);
+    };
+    const card = sel ? sealCard() : null;
+    rising = false;
 
     const treePage = el('section', { className: 'handbook tree k-' + branch.kind },
       ribbons,
       el('p', { className: 'hb-blurb', textContent: branch.blurb }),
+      el('p', { className: 'hb-tap', textContent: hero.skillPoints ? 'Tap a seal to read it. Gold rings can be learned.' : 'Tap a seal to read it.' }),
       el('div', { className: 'hb-seals' }, ...rows),
       card,
       el('p', { className: 'hb-key', textContent: 'A round seal is a passive, and its pips are its ranks. A diamond is a signature move; of two joined by "or", only one may be learned. The great star is the capstone.' }));
@@ -262,6 +264,15 @@ export function mountSkills(root, app) {
     ].filter(Boolean));
   }
 
+  // The card covers the foot of the tree, so a seal that has just been tapped is moved clear of it.
+  function inSight() {
+    const seal = root.querySelector(".hb-seal[aria-pressed='true']")?.getBoundingClientRect();
+    const card = root.querySelector('.hb-card')?.getBoundingClientRect();
+    if (!seal || !card) return;
+    const under = seal.bottom + 18 - (innerHeight - card.height - 60);
+    if (under > 0) window.scrollBy({ top: under, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
   // Redraw only when something on the tab has changed: a rebuild every second would swallow taps.
   // Fire counts change often, so they are updated in place instead.
   function update(state, hero, force = false) {
@@ -276,5 +287,6 @@ export function mountSkills(root, app) {
     }
   }
   update.force = () => update(null, update.hero, true);
-  return { update };
+  // Another screen may ask for a section: 'tree', 'does', 'subclass', or 'abilities'.
+  return { update, open: (id) => { view = id; update.force(); } };
 }

@@ -70,6 +70,12 @@ export const DUNGEON_CLEARED = [
 ];
 export const REGION_OPEN = 'The road to {place} is open.';
 export const CONFIDENCE = 'Three defeats running in {dungeon}. {name} will roam for a while to rebuild confidence.';
+// Delve turning into something else after a clear, as ordered.
+export const THEN_TEXT = {
+  roam: 'As instructed, {name} leaves {dungeon} at one visit and goes back to roaming.',
+  quest: 'As instructed, {name} leaves {dungeon} at one visit and goes to see what is on the quest board.',
+  onward: 'As instructed, {name} does not go back for a second look at {dungeon}, and packs for {place}.',
+};
 export const STUBBORN = 'Too Stubborn to Fall. {name} should be on the floor and is not, with 1 HP to show for it.';
 export const BREATH = 'Breath Weapon. {name} opens with {breath}, and it counts.';
 

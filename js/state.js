@@ -1,4 +1,4 @@
-// The save: create, load, store, migrate, export, and import.
+// The save: create, migrate, export, and import. (js/keep.js reads and writes it on the device, with backups.)
 // `lastSavedAt` is the real-world time (ms) the simulation has been run up to. On load, the gap
 // between it and now is handed to `advance` as offline progress.
 
@@ -13,7 +13,7 @@ import { SITE_BY_ID } from '../data/sites.js';
 import { BOUNTIES, HAPPENING_BY_ID } from '../data/board.js';
 import { CHOICE_BY_ID } from '../data/road.js';
 import { DEED_BY_ID } from '../data/deeds.js';
-import { BOONS, REST, SMITH, ENCHANTS, GRADE, HOUSE } from './rules.js';
+import { BOONS, REST, SMITH, ENCHANTS, GRADE, HOUSE, THENS } from './rules.js';
 import { startingGear, startingCloak, SLOT_IDS, MAX_TIER } from './loot.js';
 import { LEGENDARIES, PARCEL_KINDS } from '../data/loot.js';
 import { SKILL_BY_ID, BRANCH_BY_ID, soundSkills } from './skills.js';
@@ -24,7 +24,7 @@ import { TROPHIES, RIFT_RULES, WISP_CHOICES } from '../data/tavern.js';
 import { REGIONS } from '../data/regions.js';
 
 export const SAVE_VERSION = 9;
-const SAVE_KEY = 'tavernborn.save.v1';
+export const SAVE_KEY = 'tavernborn.save.v1'; // read and written only by js/keep.js
 const EXPORT_PREFIX = 'TVB1.';
 
 export function newSave(seed = (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0, now = Date.now()) {
@@ -184,6 +184,8 @@ function lateFields(h) {
   for (const k of ['mentorDay', 'mentorRescue', 'mealDay']) if (!Number.isInteger(h[k])) h[k] = null;
   const t = h.takings;
   if (!t || ![t.day, t.gold, t.from].every((n) => Number.isFinite(n) && n >= 0) || !(t.last === null || Number.isFinite(t.last))) h.takings = null;
+  if (!THENS.includes(h.then)) h.then = null;
+  if (!(h.downAt >= 0 && h.downAt <= h.age)) h.downAt = 0;
   const bests = {};
   for (const r of RIFT_RULES) if (h.riftBests?.[r.id] > 0) bests[r.id] = Math.floor(h.riftBests[r.id]);
   h.riftBests = bests;
@@ -283,26 +285,6 @@ export function migrate(save) {
   if (!save.heroes.some((h) => h.id === save.activeHeroId)) save.activeHeroId = save.heroes[0]?.id ?? null;
   save.version = SAVE_VERSION;
   return save;
-}
-
-export function loadSave() {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? migrate(JSON.parse(raw)) : null;
-  } catch (err) {
-    console.warn('Could not read the save', err);
-    return null;
-  }
-}
-
-export function storeSave(save) {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-    return true;
-  } catch (err) {
-    console.warn('Could not write the save', err);
-    return false;
-  }
 }
 
 // The save string: the save as JSON, UTF-8, base64, with a short prefix so it is recognizable.

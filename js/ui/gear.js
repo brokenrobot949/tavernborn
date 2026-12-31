@@ -25,7 +25,7 @@ import { drawStill } from '../sprite.js';
 import { el, num, signed, duration, sectionTabs, pressBtn } from './dom.js';
 import { icon } from './icons.js';
 import { heroSpriteLook } from './hero.js';
-import { DEEDS, DEED_TEXT } from '../../data/deeds.js';
+import { DEEDS, DEED_BY_ID, DEED_GROUPS, DEED_TEXT } from '../../data/deeds.js';
 import { wearTitle } from '../deeds.js';
 import { careerPage, careerKey } from './career.js';
 import { ENCHANT_TEXT, WISP_CHOICES } from '../../data/tavern.js';
@@ -193,29 +193,42 @@ export function mountGear(root, app) {
   }
 
   // ----- deeds and titles -----
-  // Every deed, done ones first. A deed done offers its title, worn after the hero's name.
+  // The title worn is chosen in one place at the top, from the deeds done; the deeds themselves are in groups that
+  // fold (DEED_GROUPS), and a group stays as the player left it.
+  const deedsOpen = new Set();
   function drawDeeds(hero) {
     const done = hero.deeds ?? [];
     if (!changed('deeds', [hero.id, done, hero.title])) return;
-    const order = [...DEEDS].sort((a, b) => Number(done.includes(b.id)) - Number(done.includes(a.id)));
-    const rows = order.map((d) => {
+    const row = (d) => {
       const got = done.includes(d.id);
-      const wearing = hero.title === d.id;
-      const kids = [
+      return el('li', { className: 'deed' + (got ? ' done' : '') + (hero.title === d.id ? ' wearing' : '') },
         el('span', { className: 'deed-icon' }, icon(got ? 'medal' : 'lock')),
         el('div', {},
           el('p', { className: 'deed-name', textContent: d.name }),
-          el('p', { className: 'deed-title', textContent: `${hero.name} ${d.title}` }),
-          el('p', { className: 'hint', textContent: d.about })),
-      ];
-      if (got) kids.push(el('button', { className: 'btn' + (wearing ? '' : ' primary'), type: 'button', textContent: wearing ? 'Take the title off' : 'Wear this title',
-        onclick: () => { if (wearTitle(hero, wearing ? null : d.id)) app?.changed(); } }));
-      return el('li', { className: 'deed' + (got ? ' done' : '') + (wearing ? ' wearing' : '') }, ...kids);
+          el('p', { className: 'hint', textContent: d.about }),
+          el('p', { className: 'deed-title', textContent: `${hero.name} ${d.title}` })));
+    };
+    const groups = DEED_GROUPS.map((g) => {
+      const deeds = g.deeds.map((id) => DEED_BY_ID[id]);
+      const n = deeds.filter((d) => done.includes(d.id)).length;
+      const fill = el('i');
+      fill.style.width = `${(100 * n) / deeds.length}%`;
+      const box = el('details', { className: 'deed-group' + (n === deeds.length ? ' full' : '') },
+        el('summary', {}, el('span', { className: 'deed-group-name', textContent: g.name }), el('span', { className: 'deed-count', textContent: `${n} of ${deeds.length}` }), el('div', { className: 'bar thin' }, fill)),
+        el('ul', { className: 'deeds' }, ...deeds.map(row)));
+      box.open = deedsOpen.has(g.name);
+      box.addEventListener('toggle', () => { if (box.open) deedsOpen.add(g.name); else deedsOpen.delete(g.name); });
+      return box;
     });
+    const earned = DEEDS.filter((d) => done.includes(d.id));
+    const pick = el('select', { className: 'pick', attrs: { 'aria-label': 'Title worn' }, onchange: () => { if (wearTitle(hero, pick.value || null)) app?.changed(); } },
+      el('option', { value: '', textContent: DEED_TEXT.none, selected: !hero.title }),
+      ...earned.map((d) => el('option', { value: d.id, textContent: `${hero.name} ${d.title}`, selected: hero.title === d.id })));
     deedPage.replaceChildren(el('section', { className: 'panel' },
       el('h3', { textContent: 'Deeds and titles' }),
-      el('p', { className: 'hint', textContent: `${done.length} of ${DEEDS.length} deeds done. Each one done offers a title to wear after the name, on the Hero tab and in the Hall of Legends. ${hero.title ? '' : DEED_TEXT.none + ' is worn at the moment.'}`.trim() }),
-      el('ul', { className: 'deeds' }, ...rows)));
+      el('p', { className: 'hint', textContent: `${done.length} of ${DEEDS.length} deeds done. Each one done offers a title to wear after the name, on the Hero tab and in the Hall of Legends.` }),
+      earned.length ? el('label', { className: 'title-pick' }, el('span', { textContent: 'Title worn' }), pick) : el('p', { className: 'hint', textContent: 'No titles earned yet.' }),
+      ...groups));
     tabs.badge('deeds', '');
   }
 

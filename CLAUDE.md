@@ -22,7 +22,10 @@ Rob is the game designer and does not write code.
 
 ## Architecture
 - `js/main.js` boot, tab routing, render loop
-- `js/state.js` save, load, migrate, export/import
+- `js/state.js` the save: create, migrate, export/import
+- `js/keep.js` the save on this device, and the only file that touches it: one tab in charge (`claim`, `inCharge`), daily
+  backups (`backUp`, `backups`, `readBackup`), damage (`readSave`), and the reminder to copy the save (`copyAge`).
+  `js/ui/recover.js` holds its cards (a save that will not open, open in another tab, the list of backups)
 - `js/sim.js` all game logic in one pure function, `advance(state, seconds)`. It never touches the page.
   The live game calls it once a second; on load it is called with the seconds since `lastSavedAt`.
   Long gaps run task by task, not second by second. Random numbers come from a seeded generator
@@ -31,7 +34,7 @@ Rob is the game designer and does not write code.
   judges, equips, and sells gear; `loot()` in `tasks.js` is the one place a piece is made, and it hands the piece to
   `deliver` in `js/parcels.js` (sealed finds: `openParcel`, `openAll`, `openDue`; `handOver` puts a piece on or sells
   it). `js/ui/reveal.js` is the card that shows what came out. `tasks.js` also holds
-  the player's standing orders (`setFocus`, `orderTravel`, `payCleric`); `skills.js` and `hero.js` hold the
+  the player's standing orders (`setFocus`, `setThen`, `orderTravel`, `payCleric`); `skills.js` and `hero.js` hold the
   growth choices (`learnSkill`, `chooseSubclass`, `respec`, `raiseAbility`)
 - `js/tavern.js` the tavern and legacy: upgrades (`buyUpgrade`, `tavernMods`), the trophy wall, the roster
   (`switchHero`, `dismissHero`), retirement and the Hall (`retire`, `portraitOf`), Paragon ranks and their keepsakes
@@ -59,7 +62,7 @@ Rob is the game designer and does not write code.
   tab's charts), `smithy.js` (the smith's section of the Tavern tab), `settings.js` (sound switches, volume, credits
   button), `credits.js` (the credits screen), `dom.js` (helpers, and `sectionTabs`, the pill row that splits a
   long tab into sections), `icons.js` (the small line icons, drawn as inline SVG), `barkeep.js` (the Quests tab's one
-  suggestion, `barkeepWord`);
+  suggestion, `barkeepWord`, with `barkeepCard` and `takeWord` shared with the Hero tab);
   `data/` all content (`data/loot.js` holds gear names and the named Legendaries; `data/items.js` the
   sprite look of each class, slot, and rarity); `css/backdrops.css` the scene backdrops, their scrolling, and
   day and night; `css/screens.css` the visual pass (Chronicle colours, section tabs, Map, Gear, Tavern); `tools/` dev-only
@@ -118,7 +121,8 @@ Rob is the game designer and does not write code.
 
 ## Status
 - Current phase: 7 (Polish), built and waiting on Rob's phone test. This is the last phase in the plan. The newest
-  work is the house (building fund, furnishings, rounds); before that, the shield kept in the off hand; before that, the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
+  work is the twelve fixes (save safety, shorter screens, "After a clear", Rift pay, Guard capstones); before that, the
+  house (building fund, furnishings, rounds); before that, the shield kept in the off hand; before that, the two-week curve (level 20 at 14 days: below); before that, the gear round (sealed finds, aimed and lucky pieces, quality grades, the gear score); before that, exploring, renown,
   and the streak; before that, the Quests tab tidied (map first, a three-part region
   card, the log and board in a sheet, the barkeep's word); before that, skills you can see (move pop-ups, capstone auras, counts in words); before that, the rewritten skill trees (ranks and forks); before that, the Skills tab's handbook look; before that, the three-week curve (levels 12 to 20 sooner); before that, round six (the quest log, career charts, the smith, mentors, the Rifts' rules), described below; before that,
   the two new classes, Barbarian and Ranger, and round five (rare monsters, lesser
@@ -654,6 +658,44 @@ updated to match on 17 December 2026.
   resolves in under a second" fails on this machine (1.6 to 1.8 s), and failed the same before this change.
 - Not retuned: monster mastery counts, the "1,000 natural 1s" deed, Paragon XP, tavern prices, and the smith's prices.
   Tavern upgrades are bought on the same schedule by level (957,000 gp by level 20).
+
+## The twelve fixes (waiting on Rob's phone test)
+Rob asked for a review of the whole game, then for all twelve things it recommended. None of it is in the design doc. Saves
+stay version 9 (`lateFields` mends `hero.then` and `hero.downAt`; an older hero starts with neither).
+- Save safety (`js/keep.js`, `js/ui/recover.js`). Two tabs on one save used to write over each other: now the last one opened
+  is in charge, and the other stops, writes nothing, and offers "Play here". A save that cannot be read used to look like a
+  new game: now nothing is touched, and a page offers another try, the backups, a save string, or a new tavern (what is left
+  of the old save is kept under `tavernborn.damaged`). Backups: the first save of each day, three days of them, and one more
+  of the tavern last replaced by loading a string or a backup; Tavern, Settings lists them. After a week without a copy off
+  the device, Settings carries a badge and the away card mentions it once a day.
+- The away card (`js/ui/away.js`) opens at its title: four headlines at most (a knockout or a changed order always has one),
+  XP, gold, and tasks, "Waiting for you" (a button each, straight to the place: `app.open(tab, section)`), and the whole
+  list folded away. It used to stop with an error after three defeats in a lesser delve; fixed (`s.confidence`).
+- Hero tab: a waiting choice sits above the task bar, the finds are one row that scrolls sideways, and the barkeep's word is
+  there too. For a tavern's first hero the barkeep introduces the quest board, the first skill point, and the subclass
+  (`firstWord`). "Not now" is remembered for each suggestion, not only the last.
+- Tavern tab: the eight section pills sit right under the sign. The common room, the bar, the festival, and the merchant are
+  the first section, Taproom (its id is still `merchant`); the room also shows in House, and nowhere else.
+- Skills: a tapped seal's card rises from the foot of the screen (sticky, not modal) with its button in reach. Closed at first.
+- Smith: the eight slots as a 4 x 2 grid of tiles (rarity colour, reforging pips, a spark if enchanted), one worked on below.
+- Deeds: seven groups that fold (`DEED_GROUPS` in `data/deeds.js`; a new deed must go in one), one list for the title worn.
+- After a clear (`hero.then`, `THENS` in `js/rules.js`, `setThen` and `moveOn` in `js/tasks.js`): under Delve on the Quests tab,
+  Delve again (as before, the default), Roam, Quest, or Travel on (to the next region's quest board, if the road is open and
+  the hero is its level; else the quest board here). A delve the barkeep suggests goes back to what the hero was doing.
+  Event and Chronicle kind `order`. The simulator's `runHero` takes `then`.
+- Guard capstones (`steady: 0.15` in `fx`, `STEADY`): 1% more XP for each hour since the last knockout, up to 15%
+  (`steadyXp`). A chip on the Hero tab shows it.
+- The Rifts pay 2.6 times the XP and twice the gold they did (`RIFT.pay`).
+- Measured. `node tools/simulate.mjs 150`: median level 20 at 13.5 days (13.9 before), all clear the Hoard, 1.8 knockouts. Guard
+  subclasses 13.3 to 14.0 days, Might 12.5 to 13.9, Fortune 13.2 to 14.7 (Guard was 14.9 to 15.5).
+  - Looking in once a day (36 heroes a row): Delve again 16.0 days and 20.0 knockouts; Roam after 15.7 and 6.6; Quest after 13.6 and
+    4.9; Travel on 12.9 and 0.9. So the knockouts did come from repeating dungeons unattended. Travel on is quicker than
+    a hero watched all day (13.8), since it never waits.
+  - A day at level 20 (12 heroes, XP / gold / knockouts): roam 76,000 / 112,000 / 0; quest 91,000 / 178,000 / 0; delve 83,000 / 127,000
+    / 0.3; Rifts 99,000 / 119,000 / 18.7 (were 40,000 / 79,000). So the Rifts are the most XP, and quests the most gold.
+- `node tools/check-sim.mjs` (426 checks) adds 26. `keep.js` is checked there on a stand-in for the browser's storage.
+- Spec departures to raise with Rob: none of this is in the design doc. Guard heroes are now only about half a
+  day slower than Might, and safer; "Travel on" makes a hero who is rarely looked at the quickest of all.
 
 ## The house: building fund, furnishings, rounds (waiting on Rob's phone test)
 Rob had bought every tavern upgrade by his third hero and asked for another late-game gold sink. He approved a clickable

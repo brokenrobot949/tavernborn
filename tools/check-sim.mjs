@@ -19,7 +19,8 @@
 // and the credits data. Then round five: rare monsters and mastery, lesser delves, story quests by
 // level, the regular, happenings and their errands, and the notice board. Then after round five: the career
 // kept for the charts, the smith, mentors, the Rifts' rules, and Paragon keepsakes; the streak, exploring, and
-// renown; the gear round; and the house (the building fund, furnishings, and rounds). Exits with an error if any check fails.
+// renown; the gear round; the house (the building fund, furnishings, and rounds); and the twelve fixes (what Delve
+// does after a clear, the Guard capstones, the Rifts' pay, and the backups kept on the device). Exits with an error if any check fails.
 
 import { advance, summarize } from '../js/sim.js';
 import { newSave, exportSave, importSave, migrate, SAVE_VERSION } from '../js/state.js';
@@ -42,7 +43,7 @@ import { MONSTERS } from '../data/monsters.js';
 import { QUESTS } from '../data/quests.js';
 import { DUNGEONS } from '../data/dungeons.js';
 import { CHAPTERS } from '../data/story.js';
-import { runHero, heroPlan, grow } from './simulate-core.js';
+import { runHero, heroPlan, grow, steer, CLASS_IDS, RACE_IDS } from './simulate-core.js';
 import { CLASSES } from '../data/classes.js';
 import { RACES } from '../data/races.js';
 import { GEAR, SLOTS, TIERS, EMBLEM } from '../data/items.js';
@@ -74,6 +75,9 @@ import { warePrice } from '../js/road.js';
 import { WARES } from '../data/market.js';
 import { checkDeeds as checkDeedsFor } from '../js/deeds.js';
 import { PARCEL } from '../js/rules.js';
+import { STEADY, THENS } from '../js/rules.js';
+import { setThen, steadyOf } from '../js/tasks.js';
+import { DEED_GROUPS } from '../data/deeds.js';
 // The checks before the gear round watch a piece go on the moment it is found, so sealed finds are off
 // until that round's own checks at the end (js/parcels.js).
 PARCEL.seal = false;
@@ -1872,6 +1876,148 @@ console.log('\nThe house: the building fund, its five rooms, furnishings, and ro
     const up = migrate(old);
     ok(JSON.stringify(up.tavern.house) === JSON.stringify(H.newHouse()) && up.heroes[0].mealDay === null && up.heroes[0].gold === 5 && advance(up, HOUR).length > 0, 'a tavern from an older save starts with nothing built and nothing owed');
   }
+}
+
+// The twelve fixes: what Delve does after a clear, the Guard capstones, the Rifts' pay, and the backups.
+console.log('\nThe twelve fixes: after a clear, staying on their feet, Rift pay, backups:');
+{
+  // After a clear.
+  const cleared = (e) => e.type === 'cleared' || e.type === 'sitecleared';
+  const once = (then, level = 8, region = 'mugwick', kitted = false) => {
+    const s = placed(971, 'fighter', 'dwarf', level, region, 'delve');
+    const h = s.heroes[0];
+    if (kitted) { for (const slot of SLOT_IDS) h.gear[slot] = { ...h.gear[slot], tier: 4, level: 20 }; h.hp = maxHp(h); }
+    if (region === 'wyrmspire') orderDelve(h, SITES.wyrmspire[0].id);
+    if (then !== undefined) setThen(h, then);
+    const events = [];
+    for (let i = 0; i < 6 * HOUR && !events.some(cleared); i += 60) events.push(...advance(s, 60));
+    return { s, h, events };
+  };
+  const again = once();
+  ok(again.events.some(cleared) && again.h.then === null && again.h.focus === 'delve' && !again.events.some((e) => e.type === 'order'), 'with nothing said, a cleared dungeon is delved again, as before');
+  ok(['roam', 'quest'].every((then) => { const r = once(then); return r.h.focus === then && r.events.filter((e) => e.type === 'order').length === 1 && summarize(r.events).order === then && r.h.chronicle.some((l) => l.k === 'order'); }), 'one clear, then roaming or the quest board, with a Chronicle line and a word on the away card');
+  const on = once('onward');
+  advance(on.s, HOUR);
+  ok(on.h.region === 'mumblewood' && on.h.focus === 'quest', 'or on to the next region, and its quest board');
+  const young = once('onward', 3, 'mumblewood', true);
+  ok(young.events.some(cleared) && young.h.region === 'mumblewood' && !young.h.travelTo && young.h.focus === 'quest', 'a hero below the next region\'s level quests where they are instead');
+  const last = once('onward', 20, 'wyrmspire', true);
+  ok(last.events.some(cleared) && last.h.region === 'wyrmspire' && !last.h.travelTo && last.h.focus === 'quest', 'and so does one with no road left to take');
+  const roaming = placed(972, 'fighter', 'dwarf', 6, 'mugwick', 'roam');
+  setThen(roaming.heroes[0], 'quest'); advance(roaming, 3 * HOUR);
+  ok(roaming.heroes[0].focus === 'roam' && !setThen(roaming.heroes[0], 'nap') && roaming.heroes[0].then === 'quest', 'it does nothing under another order, and only the real choices are taken');
+  const one = placed(973, 'cleric', 'elf', 9, 'saltmarrow', 'delve'), many = placed(973, 'cleric', 'elf', 9, 'saltmarrow', 'delve');
+  for (const s of [one, many]) setThen(s.heroes[0], 'roam');
+  advance(one, 4 * HOUR); for (let i = 0; i < 4 * HOUR; i++) advance(many, 1);
+  ok(JSON.stringify(one.heroes) === JSON.stringify(many.heroes), 'one long stretch equals many short ones with it set');
+
+  // Staying on their feet.
+  const capstones = Object.values(TREES).map((t) => t.branches[1].skills[7]);
+  ok(capstones.every((x) => x.fx?.steady === 0.15) && ALL_SKILLS.filter((x) => x.fx?.steady).length === 6, 'the six Guard capstones, and no other skill, pay for staying on their feet');
+  const cap = placed(974, 'fighter', 'human', 12, 'peaks', 'roam');
+  const ch = cap.heroes[0];
+  ok(steadyOf(ch) === null, 'without one there is nothing to count');
+  ch.skills = [capstones[0].id]; ch.age = 100 * HOUR;
+  const at = (hours) => { ch.downAt = ch.age - hours * HOUR; return Math.round(steadyOf(ch).now * 100); };
+  ok(STEADY.perHour === 0.01 && [0, 0.9, 1, 9.5, 15, 60].map(at).join() === '0,0,1,9,15,15', '1% for each whole hour since the last knockout, up to 15%');
+  const paid = (hours) => {
+    const s = placed(975, 'fighter', 'human', 12, 'peaks', 'roam');
+    const h = s.heroes[0];
+    h.skills = [capstones[0].id]; h.age = 100 * HOUR; h.downAt = h.age - hours * HOUR;
+    return summarize(advance(s, 1200)).xp;
+  };
+  const lift = paid(40) / paid(0);
+  ok(lift > 1.1 && lift < 1.16, `the same twenty minutes pay ${Math.round((lift - 1) * 100)}% more XP`);
+  const weakling = placed(33, 'wizard', 'elf', 4, 'gloamfen', 'delve');
+  const wh = weakling.heroes[0];
+  wh.gold = 0;
+  let floored = null;
+  for (let i = 0; i < 8 * HOUR && !floored; i += 10) if (advance(weakling, 10).some((e) => e.type === 'knockout')) floored = wh.age - wh.downAt;
+  ok(floored !== null && floored < 11, 'a knockout starts the count again');
+
+  // The save string, and mending.
+  setThen(ch, 'onward');
+  const kept = importSave(exportSave(cap)).heroes[0];
+  ok(kept.then === 'onward' && kept.downAt === ch.downAt, 'both travel in the save string');
+  const bad = JSON.parse(JSON.stringify(cap));
+  bad.heroes[0].then = 'nap'; bad.heroes[0].downAt = 9e9;
+  const older = JSON.parse(JSON.stringify(cap));
+  delete older.heroes[0].then; delete older.heroes[0].downAt;
+  ok([bad, older].every((s) => { const h = migrate(s).heroes[0]; return h.then === null && h.downAt === 0; }) && THENS.length === 3, 'anything unreadable is dropped, and an older hero starts with neither');
+
+  // A hero beaten three times in a lesser delve.
+  const lost = placed(976, 'wizard', 'elf', 1, 'mugwick', 'delve');
+  const lh = lost.heroes[0];
+  orderDelve(lh, SITES.mugwick[1].id);
+  lh.delveFails[SITES.mugwick[1].id] = 2;
+  const gone = [];
+  for (let i = 0; i < 48 * HOUR && !gone.some((e) => e.type === 'confidence'); i += 60) {
+    lh.hp = Math.min(lh.hp, 1); lh.gold = 0;
+    if (lh.delveFails[SITES.mugwick[1].id] === 0 && lh.focus === 'delve') lh.delveFails[SITES.mugwick[1].id] = 2;
+    gone.push(...advance(lost, 60));
+  }
+  ok(summarize(gone).confidence.every((id) => DUNGEONS[id] || SITE_BY_ID[id]) && summarize(gone).confidence.length === 1, 'three defeats in a lesser delve are reported by its own name (they used to stop the away card)');
+
+  // Rift pay, side by side with the quest board, for heroes who have played their way to the end of the road.
+  const pay = { rift: 0, quest: 0 };
+  for (let i = 0; i < CLASS_IDS.length; i++) {
+    const s = fresh(980 + i, CLASS_IDS[i], RACE_IDS[i]);
+    const h = s.heroes[0];
+    const sim = { retryAt: {}, early: 0 };
+    while (!h.dungeonClears.wyrmspire || h.level < MAX_LEVEL) {
+      steer(h, sim, 'balanced');
+      for (const e of advance(s, 600)) if (e.type === 'confidence') sim.retryAt[e.site ?? e.region] = Math.min(MAX_LEVEL, h.level + 1);
+      grow(h, TREES[CLASS_IDS[i]].branches[i % 3].id);
+    }
+    setFocus(h, 'roam');
+    while (h.travelTo || h.returning || h.delve || h.knockedOutUntil != null) advance(s, 600);
+    for (const focus of ['rift', 'quest']) {
+      const copy = importSave(exportSave(s));
+      setFocus(copy.heroes[0], focus);
+      pay[focus] += summarize(advance(copy, 48 * HOUR)).xp / 2 / CLASS_IDS.length;
+    }
+  }
+  ok(pay.rift > pay.quest * 0.85 && pay.rift < pay.quest * 1.4, `a day in the Rifts at level 20 pays about what the quest board does, or a little more (${num(pay.rift)} XP against ${num(pay.quest)})`);
+
+  // Deeds in groups: every one, once.
+  const grouped = DEED_GROUPS.flatMap((g) => g.deeds);
+  ok(grouped.length === DEEDS.length && new Set(grouped).size === DEEDS.length && DEEDS.every((d) => grouped.includes(d.id)), `all ${DEEDS.length} deeds are in a group, once each`);
+
+  // The save on the device (js/keep.js), on a stand-in for the browser's storage.
+  const box = new Map();
+  let room = Infinity;
+  globalThis.localStorage = {
+    getItem: (k) => box.get(k) ?? null,
+    setItem: (k, v) => { const size = [...box].reduce((n, [key, x]) => n + (key === k ? 0 : x.length), String(v).length); if (size > room) throw new Error('full'); box.set(k, String(v)); },
+    removeItem: (k) => { box.delete(k); },
+  };
+  const K = await import('../js/keep.js');
+  const KEY_NAME = 'tavernborn.save.v1';
+  const mine = placed(990, 'rogue', 'elf', 7, 'saltmarrow', 'roam');
+  K.claim();
+  ok(K.readSave().save === null && !K.readSave().error, 'nothing on the device is a new game, not a damaged one');
+  ok(K.writeSave(mine) && K.readSave().save.heroes[0].level === 7 && K.backups().length === 1, 'the first save of a day leaves a backup');
+  for (let i = 1; i <= 5; i++) { mine.heroes[0].gold = i; K.backUp(mine, undefined, { now: new Date(Date.now() + i * 86400000) }); K.backUp(mine, undefined, { now: new Date(Date.now() + i * 86400000) }); }
+  ok(K.backups().length === 3 && K.backups().map((b) => K.readBackup(b.slot).heroes[0].gold).join() === '5,4,3', 'three days of them are kept, the newest first');
+  for (let i = 0; i < 4; i++) K.backUp(mine, undefined, { replaced: true });
+  ok(K.backups().filter((b) => !b.replaced).length === 3 && K.backups().filter((b) => b.replaced).length === 1, 'replacing the tavern keeps one more, and pushes none out');
+  box.set(KEY_NAME, box.get(KEY_NAME).slice(0, -40));
+  const warn = console.warn;
+  console.warn = () => {}; // it says so in the console as well
+  const broken = K.readSave();
+  console.warn = warn;
+  ok(broken.save === null && !!broken.error && broken.raw === box.get(KEY_NAME), 'a damaged save is reported as one, and left as it was');
+  box.set('tavernborn.incharge', 'another tab');
+  ok(!K.inCharge() && !K.writeSave(mine) && box.get(KEY_NAME) === broken.raw, 'a tab that is not in charge writes nothing');
+  K.claim();
+  room = [...box.values()].reduce((n, x) => n + x.length, 0) - 10;
+  ok(K.writeSave(mine) && K.readSave().save.heroes[0].name === 'Test' && K.backups().length < 4, 'a full device gives up its oldest backup before today\'s progress');
+  room = Infinity;
+  box.set('tavernborn.copied', JSON.stringify({ at: Date.now() - 8 * 86400000, copied: true, told: null }));
+  ok(K.copyAge().due && K.mentionCopy() && !K.mentionCopy(), 'after a week without a copy the away card mentions it, once a day');
+  K.noteCopied();
+  ok(!K.copyAge().due && !K.mentionCopy(), 'and copying the save string settles it');
+  delete globalThis.localStorage;
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll checks passed.');

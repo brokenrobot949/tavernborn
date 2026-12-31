@@ -6,7 +6,7 @@
 
 /* ----- Segmented buttons (the Chronicle filter) and section tabs ----- */
 .segs { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: #fff; }
-.seg { min-height: 36px; padding: 0 12px; border: 0; background: none; font-size: 0.85rem; color: var(--ink-soft); }
+.seg { min-height: var(--tap); padding: 0 12px; border: 0; background: none; font-size: 0.85rem; color: var(--ink-soft); }
 .seg + .seg { border-left: 1px solid var(--line); }
 .seg[aria-pressed='true'] { background: var(--ink); color: var(--parchment); }
 /* A 36 px pill sits inside a 44 px tap area: the padding of its row makes up the rest. */
@@ -404,8 +404,13 @@
 @keyframes seal-glow { 0%, 100% { box-shadow: 0 0 6px 1px rgba(232, 170, 60, 0.45); } 50% { box-shadow: 0 0 14px 4px rgba(240, 190, 80, 0.75); } }
 
 /* The card: a handbook sidebar, heavy bars top and bottom. */
-.hb-card { display: grid; gap: 2px; margin: 12px 0 6px; padding: 10px 12px; background: var(--panel); border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); }
-.hb-card-name { font-size: 1.05rem; }
+/* It sticks to the foot of the screen, just above the tab bar, for as long as the tree is on show. */
+.hb-card { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 4; display: grid; gap: 2px; margin: 12px 0 6px; padding: 10px 12px; background: var(--panel); border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); box-shadow: 0 -6px 18px rgba(43, 33, 24, 0.3); }
+.hb-card.rise { animation: card-rise 0.22s ease-out; }
+@keyframes card-rise { from { transform: translateY(70%); opacity: 0; } }
+.hb-close { position: absolute; top: 0; right: 0; min-width: var(--tap); min-height: var(--tap); padding: 0 12px; border: 0; background: none; font: 0.88rem var(--display); color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.hb-tap { margin: 0 0 6px; text-align: center; font: italic 0.88rem var(--display); color: var(--ink-soft); }
+.hb-card-name { font-size: 1.05rem; padding-right: 56px; }
 .hb-card-kind { font: italic 0.82rem var(--display); color: var(--ink-soft); }
 .hb-card-text { margin: 6px 0 0; font-size: 0.95rem; line-height: 1.45; }
 .hb-card-quote { margin: 4px 0 8px; font: italic 0.88rem/1.4 var(--display); color: var(--ink-soft); }
@@ -653,16 +658,24 @@
 .ware .hint { grid-column: 1; margin: 0; }
 .ware .btn { grid-row: 1 / span 2; grid-column: 2; min-width: 96px; }
 .ware.sold { opacity: 0.6; background: transparent; }
-.deeds { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.deed { display: grid; grid-template-columns: 32px 1fr; gap: 6px 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.deed-group { border-top: 1px solid var(--line); }
+.deed-group summary { min-height: 52px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-content: center; cursor: pointer; }
+.deed-group-name { font: 700 1rem var(--display); }
+.deed-count { font-size: 0.85rem; color: var(--ink-soft); }
+.deed-group summary .bar { grid-column: 1 / -1; }
+.deed-group summary .bar > i { background: #c9962c; }
+.deed-group.full .deed-count { color: #7a4f00; font-weight: 700; }
+.title-pick { display: grid; gap: 4px; margin: 8px 0 12px; font-size: 0.85rem; color: var(--ink-soft); }
+.title-pick .pick { width: 100%; min-height: var(--tap); }
+.deeds { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 6px; }
+.deed { display: grid; grid-template-columns: 32px 1fr; gap: 6px 10px; align-items: center; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .deed .deed-icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--parchment-deep); color: var(--ink-soft); }
 .deed.done .deed-icon { background: #e0b040; color: #3a2a00; box-shadow: 0 0 8px rgba(224, 176, 64, 0.6); }
 .deed.done { border-color: #d9b45a; background: linear-gradient(160deg, #fff6dc, #fff 70%); }
+.deed p { margin: 0; }
 .deed-name { font: 700 0.95rem var(--display); }
 .deed-title { font: italic 0.85rem var(--display); color: #7a4f00; }
 .deed:not(.done) .deed-name, .deed:not(.done) .deed-title { color: var(--ink-soft); }
-.deed .hint { margin: 0; }
-.deed .btn { grid-column: 1 / -1; justify-self: start; }
 .deed.wearing { border-color: #8a2f24; box-shadow: inset 4px 0 0 #8a2f24; }
 
 /* ----- The hero walking the road on the Map tab ----- */
@@ -763,7 +776,7 @@
 .order-line { font-size: 0.92rem; }
 .order-line strong { font-family: var(--display); }
 .order-help { font-size: 0.85rem; color: var(--ink-soft); }
-.order-help summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.order-help summary { display: inline-flex; align-items: center; min-height: var(--tap); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .order-help p { margin-top: 6px; }
 .order-help strong { color: var(--ink); }
 
@@ -795,12 +808,12 @@
 .delve-place.dungeon .meta-high { color: #ffb4a0; }
 .place-run { margin-top: 3px; font-size: 0.8rem; font-weight: 600; color: #8a5a10; }
 .delve-place.dungeon .place-run { color: #f6dc8c; }
-.delve-place .delve-here { min-height: 40px; padding: 0 10px; font-size: 0.86rem; white-space: nowrap; }
+.delve-place .delve-here { min-height: var(--tap); padding: 0 10px; font-size: 0.86rem; white-space: nowrap; }
 .delve-place.dungeon .delve-here { background: #efe6f4; color: #2f2836; border-color: #efe6f4; }
 .delve-place .delve-here[aria-pressed='true'] { background: #c9962c; border-color: #c9962c; color: #2b2118; font-weight: 700; }
 .place-more { padding: 0 10px; border-top: 1px dashed var(--line); font-size: 0.85rem; }
 .delve-place.dungeon .place-more { border-top-color: rgba(255, 255, 255, 0.18); }
-.place-more summary { display: flex; align-items: center; min-height: 36px; cursor: pointer; font-size: 0.8rem; color: var(--ink-soft); }
+.place-more summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; font-size: 0.8rem; color: var(--ink-soft); }
 .delve-place.dungeon .place-more summary { color: #cbbfd6; }
 .place-more p { padding-bottom: 8px; }
 
@@ -815,7 +828,7 @@
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h3 { font-size: 1.15rem; }
 .sheet-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--parchment-deep); }
-.sheet-tab { min-height: 40px; border: 0; border-radius: 7px; background: transparent; font: 700 0.92rem var(--display); color: var(--ink-soft); }
+.sheet-tab { min-height: var(--tap); border: 0; border-radius: 7px; background: transparent; font: 700 0.92rem var(--display); color: var(--ink-soft); }
 .sheet-tab[aria-selected='true'] { background: var(--ink); color: #f6dc8c; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 16px; display: grid; gap: 14px; align-content: start; }
 .sheet-body > .hint { margin: 0; }
@@ -827,7 +840,7 @@
   font: inherit; color: inherit; text-align: left; }
 .log-entry.with-end { grid-template-columns: 34px 1fr auto; }
 .log-entry.today { background: #fff6d8; border-color: #d9b45a; }
-.log-entry .btn { min-height: 40px; padding: 0 10px; font-size: 0.86rem; white-space: nowrap; }
+.log-entry .btn { min-height: var(--tap); padding: 0 10px; font-size: 0.86rem; white-space: nowrap; }
 .log-go { width: 9px; height: 9px; margin-right: 4px; border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft); transform: rotate(-45deg); }
 button.log-entry { cursor: pointer; }
 button.log-entry:active { background: #f6efdc; }
@@ -872,7 +885,21 @@ button.log-entry:active { background: #f6efdc; }
 .slot-ench { display: flex; gap: 5px; align-items: center; font-size: 0.82rem; color: #5a3e8a; margin-top: 4px; }
 .wisp-pick .row { flex-wrap: wrap; }
 /* The smith's slot cards, and a legend's mentoring row in the Hall. */
-.smith-grid { grid-template-columns: 1fr; }
+.smith > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.smith > div > * { margin: 0; }
+.smith h3 { display: flex; align-items: center; gap: 8px; }
+.smith-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.smith-tile { position: relative; min-width: 0; min-height: 76px; padding: 8px 2px 6px; display: grid; justify-items: center; align-content: center; gap: 4px; border: 2px solid color-mix(in srgb, var(--tier, var(--line)) 60%, var(--line)); border-radius: 10px; background: #fff; color: var(--ink); }
+.smith-tile > .icon { font-size: 1.5rem; color: color-mix(in srgb, var(--tier, var(--ink-soft)) 70%, #2b2118); }
+.smith-tile-name { font: 600 0.78rem var(--display); }
+.smith-tile .pips i { width: 8px; height: 8px; }
+.smith-tile[aria-pressed='true'] { background: var(--ink); border-color: #c9962c; color: #f6dc8c; }
+.smith-tile[aria-pressed='true'] > .icon { color: #f6dc8c; }
+.smith-tile:disabled { opacity: 0.45; border-style: dashed; }
+.smith-spark { position: absolute; top: 3px; right: 5px; color: #7a55b8; }
+.smith-tile[aria-pressed='true'] .smith-spark { color: #d9c2ff; }
+.smith-card h4 { margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed var(--line); font: 700 0.95rem var(--display); }
+.smith .how { margin-top: 0; }
 .smith-card .pick { width: 100%; min-height: var(--tap); margin-top: 6px; }
 .smith-card .row .btn { min-height: var(--tap); }
 .mentor-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
@@ -964,7 +991,7 @@ button.log-entry:active { background: #f6efdc; }
 .renown-now strong { font: 700 1rem var(--display); }
 .renown-now .hint { margin: 2px 0 0; font-size: 0.8rem; }
 .renown-more { grid-column: 1 / -1; font-size: 0.85rem; }
-.renown-more summary { cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+.renown-more summary { cursor: pointer; min-height: var(--tap); display: inline-flex; align-items: center; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
 .renown-ranks { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .renown-ranks li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); background: #fff; }
 .renown-ranks li.next { border-color: var(--region); border-style: dashed; }
@@ -1007,18 +1034,17 @@ button.log-entry:active { background: #f6efdc; }
 .hero-purse .hero-gold { margin: 0; }
 .hero-score { margin: 0; font-size: 0.78rem; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
 .panel.parcels { border-color: #c9962e; box-shadow: inset 4px 0 0 #c9962e; background: linear-gradient(170deg, #fdf1d2, var(--panel) 60%); }
-.panel.parcels h3 { display: flex; align-items: center; gap: 8px; color: #6a4810; }
-.panel.parcels h3 .icon { color: #c9962e; }
-.panel.parcels .row { margin-top: 8px; }
-.panel.parcels .row .btn { flex: 1; }
-.parcel-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 6px; }
-.parcel { min-height: 92px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 8px 4px; border-radius: 10px; border: 2px solid #c9962e; background: radial-gradient(circle at 50% 35%, #fff6dc, #f3dca2); color: #4a3008; font: inherit; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(120, 80, 10, 0.25); animation: parcel-wait 3s ease-in-out infinite; }
+.panel.parcels { padding: 8px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.parcel-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; margin: 0; font-size: 0.8rem; color: #7a5a2a; }
+.parcel-head strong { font: 700 1rem var(--display); color: #6a4810; }
+.parcel-line { display: flex; gap: 8px; align-items: center; }
+.parcel-row { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.parcel-row::-webkit-scrollbar { display: none; }
+.parcel { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: 10px; border: 2px solid #c9962e; background: radial-gradient(circle at 50% 35%, #fff6dc, #f3dca2); color: #8a5a10; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(120, 80, 10, 0.25); animation: parcel-wait 3s ease-in-out infinite; }
 .parcel:active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(120, 80, 10, 0.25); }
-.parcel.coffer { border-color: #a0522d; background: radial-gradient(circle at 50% 35%, #ffe9cf, #e8b98a); }
-.parcel-icon .icon { width: 34px; height: 34px; color: #8a5a10; }
-.parcel.coffer .parcel-icon .icon { color: #8a3010; }
-.parcel-name { font: 700 0.85rem var(--display); }
-.parcel small { font-size: 0.68rem; color: #7a5a2a; text-align: center; line-height: 1.2; }
+.parcel.coffer { border-color: #a0522d; background: radial-gradient(circle at 50% 35%, #ffe9cf, #e8b98a); color: #8a3010; }
+.parcel .icon { width: 30px; height: 30px; }
+.parcel-line .btn { flex: none; min-height: 48px; }
 @keyframes parcel-wait { 0%, 86%, 100% { transform: none; } 90% { transform: rotate(-4deg); } 94% { transform: rotate(4deg); } }
 .loot-drop.sealed .piece { background: radial-gradient(#fff6dc, #e0b040 70%); }
 
@@ -1187,3 +1213,40 @@ button.log-entry:active { background: #f6efdc; }
 .piece-info .hint { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .cheering .walker .toast, .cheering .walker > canvas:first-child, .room-banner { animation: none; } }
+
+/* =====================================================================================================
+   The twelve fixes: the away card in three parts, what Delve does after a clear, and the cards about the
+   save itself (js/ui/away.js, js/ui/map.js, js/ui/recover.js). */
+.away-news { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.away-news li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; min-height: 34px; font: 700 1.02rem/1.25 var(--display); }
+.away-news li > .icon { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--tier, #c9962c); color: #1e1710; }
+.away-news li.bad > .icon { background: #a3341f; color: #fff; }
+.away-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.away-tile { display: grid; justify-items: center; padding: 6px 4px; border-radius: 8px; background: var(--parchment-deep); font-size: 0.82rem; color: var(--ink-soft); }
+.away-tile strong { font: 700 1.1rem var(--display); color: var(--ink); }
+.away-waits { display: grid; gap: 6px; }
+.away-waits h3 { font-size: 1rem; }
+.away-wait { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; min-height: var(--tap); padding: 4px 12px; border: 1px solid #d9b45a; border-radius: 8px; background: #fff6d8; font: 600 0.95rem var(--body); color: var(--ink); text-align: left; }
+.away-wait > .icon { font-size: 1.25rem; color: #8a5a10; }
+.away-all summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+
+.then { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.then p { margin: 0; }
+.then-head { font: 700 0.92rem var(--display); }
+.then-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.then-btn { min-width: 0; min-height: 52px; padding: 4px 2px; display: grid; justify-items: center; align-content: center; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: 600 0.78rem var(--display); color: var(--ink-soft); }
+.then-btn .icon { font-size: 1.15rem; }
+.then-btn[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #f6dc8c; }
+
+.word-box[hidden], .panel.parcels[hidden] { display: none; }
+.boon.steady-chip { background: #dfeaf2; border-color: #8fb0c6; color: #1f3f57; }
+.boon.steady-chip .icon { color: #3d6a8a; }
+
+.recover { padding: 16px 12px 32px; display: grid; gap: 10px; }
+.recover h1 { font-size: 1.6rem; text-align: center; }
+.backups { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.backups li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.backups p { margin: 0; }
+.copy-line { font-size: 0.92rem; margin: 6px 0; }
+.copy-line.due { padding: 8px 10px; border-radius: 8px; background: #fff6d8; border: 1px solid #d9b45a; }
+@media (prefers-reduced-motion: reduce) { .hb-card.rise { animation: none; } }

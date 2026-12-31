@@ -69,8 +69,9 @@ export function duration(seconds) {
 
 // Section tabs at the top of a long tab: a row of pills that shows one section at a time instead
 // of one long scroll. `pages` is [{ id, label, icon (an svg node or null), node }]. The choice is
-// remembered on this device (a convenience only; it is fine if storage is unavailable).
-export function sectionTabs(name, pages) {
+// remembered on this device (a convenience only; it is fine if storage is unavailable). `onShow` is called
+// when a pill is tapped, for a tab that draws something around its sections.
+export function sectionTabs(name, pages, onShow = () => {}) {
   const storeKey = 'tavernborn.section.' + name;
   let current = null;
   try { current = localStorage.getItem(storeKey); } catch { /* storage blocked: start on the first */ }
@@ -90,7 +91,12 @@ export function sectionTabs(name, pages) {
     }
     if (tapped) {
       try { localStorage.setItem(storeKey, id); } catch { /* not remembered, which is fine */ }
-      if (nav.getBoundingClientRect().top < 0) nav.scrollIntoView();
+      // The pills stick to the top of the screen. A section opened from far down another starts at its beginning.
+      let above = nav.previousElementSibling;
+      while (above?.hidden) above = above.previousElementSibling;
+      const past = above?.getBoundingClientRect().bottom ?? 0;
+      onShow();
+      if (past < 0) window.scrollBy(0, past);
       buttons[id].scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
