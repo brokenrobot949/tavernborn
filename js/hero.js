@@ -134,8 +134,10 @@ export const EXPLORE_FIELDS = () => ({ site: null, siteClears: {}, bounty: null,
 //   wisp          the colour chosen for the level 15 wisp (an id from WISP_CHOICES), or null for the class's own
 //   fired         how many times each signature move has fired, by skill id (kept through a respec)
 //   mealDay       the hero's day of the last hot meal from the tavern's kitchen (js/house.js)
+//   then          what Delve turns into after a clear: 'roam', 'quest', 'onward' (js/tasks.js, moveOn), or null to delve again
+//   downAt        the hero's age at their last knockout (0 before the first), for the Guard capstones
 //   takings       gold brought in from the road today and yesterday (js/house.js, noteTakings), or null
-export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {} }, enchants: {}, mentor: null, mentorDay: null, mentorRescue: null, riftBests: {}, wisp: null, fired: {}, mealDay: null, takings: null });
+export const LATE_FIELDS = () => ({ career: { days: [], levelAt: { 1: 0 }, ko: {} }, enchants: {}, mentor: null, mentorDay: null, mentorRescue: null, riftBests: {}, wisp: null, fired: {}, mealDay: null, takings: null, then: null, downAt: 0 });
 // What the streak, exploring, and renown keep on a hero (js/streak.js, js/explore.js): the streak { n, best,
 // charm }, points explored and renown by region, places found by region (a count), and found jobs not yet done.
 export const WORLD_FIELDS = () => ({ streak: { n: 0, best: 0, charm: false }, explore: {}, renown: {}, found: {}, placeJobs: [] });

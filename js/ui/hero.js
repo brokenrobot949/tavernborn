@@ -12,7 +12,8 @@ import { SpriteView, heroLook, drawStill } from '../sprite.js';
 import { maxHp, xpToNext, isHighlight } from '../hero.js';
 import { xpForLevel, paragonXpFor, legacyFor, REST } from '../rules.js';
 import { portraitOf, paragonRank, paragonTitle, paragonXp, canRetire, trophyWall, restedOf } from '../tavern.js';
-import { currentQuest, clericFee, payCleric, placeOf, delveTarget } from '../tasks.js';
+import { currentQuest, clericFee, payCleric, placeOf, delveTarget, steadyOf } from '../tasks.js';
+import { barkeepWord, barkeepCard, takeWord, isSetAside } from './barkeep.js';
 import { timeOfDay, happeningIn } from '../world.js';
 export { timeOfDay };
 import { subclassName, SKILL_BY_ID, BRANCH_BY_ID } from '../skills.js';
@@ -209,15 +210,14 @@ export function mountHero(root, app) {
   const choiceBox = el('div', { className: 'panel choice', hidden: true },
     el('h3', {}, icon('signpost'), el('span', { textContent: 'On the road' })), choiceText, choiceRow, choiceNote);
   let choiceKey = '';
-  // Sealed finds waiting to be opened (js/parcels.js): one button each, and Open them all.
+  // Sealed finds waiting to be opened (js/parcels.js): one row, a button for each, and one for all of them.
   const parcelRow = el('div', { className: 'parcel-row' });
-  const parcelNote = el('p', { className: 'hint' });
-  const parcelTitle = el('span', {});
-  const openAllBtn = el('button', { className: 'btn primary', type: 'button', textContent: 'Open them all' });
+  const parcelTitle = el('strong', {});
+  const parcelWhen = el('span', {});
+  const openAllBtn = el('button', { className: 'btn primary', type: 'button', textContent: 'Open all' });
   const parcelBox = el('div', { className: 'panel parcels', hidden: true },
-    el('h3', {}, icon('chest'), parcelTitle), parcelRow, el('div', { className: 'row' }, openAllBtn), parcelNote);
+    el('p', { className: 'parcel-head' }, parcelTitle, parcelWhen), el('div', { className: 'parcel-line' }, parcelRow, openAllBtn));
   let parcelKey = '';
-  let parcelTimes = []; // [parcel, the node that shows its time left]
   const gameRoot = () => root.closest('#game') ?? document.body;
   const reveal = (results, events) => {
     const best = results.filter((r) => r?.equipped).reduce((t, r) => Math.max(t, r.item.tier), -1);
@@ -233,19 +233,30 @@ export function mountHero(root, app) {
     if (key !== parcelKey) {
       parcelKey = key;
       parcelBox.hidden = !list.length;
-      parcelTimes = [];
-      parcelRow.replaceChildren(...list.map((p) => {
-        const left = el('small', {});
-        parcelTimes.push([p, left]);
-        return el('button', { className: 'parcel ' + p.kind, type: 'button', attrs: { 'aria-label': `Open ${PARCEL_KINDS[p.kind].a}` },
+      parcelRow.replaceChildren(...list.map((p) => el('button', { className: 'parcel ' + p.kind, type: 'button', title: PARCEL_KINDS[p.kind].name, attrs: { 'aria-label': `Open ${PARCEL_KINDS[p.kind].a}` },
           onclick: () => { if (!current) return; const i = current.hero.parcels.indexOf(p); const events = []; if (i >= 0) reveal([openParcel(current.state, current.hero, i, events)], events); } },
-        el('span', { className: 'parcel-icon' }, icon(PARCEL_KINDS[p.kind].icon)), el('span', { className: 'parcel-name', textContent: PARCEL_KINDS[p.kind].name }), left);
-      }));
+        icon(PARCEL_KINDS[p.kind].icon))));
       openAllBtn.hidden = list.length < 2;
       parcelTitle.textContent = list.length === 1 ? 'A find to open' : `${list.length} finds to open`;
     }
-    for (const [p, node] of parcelTimes) { const t = 'opens itself in ' + shortTime(parcelLeft(hero, p)); if (node.textContent !== t) node.textContent = t; }
-    if (list.length) setText(parcelNote, `Each holds something better than what ${hero.name} is wearing now. Tap one to open it. Left alone, ${hero.name} opens each after four hours.`);
+    if (list.length) setText(parcelWhen, `${list.length === 1 ? 'Opens' : 'The oldest opens'} itself in ${shortTime(parcelLeft(hero, list[0]))}`);
+  }
+
+  // The barkeep's word (js/ui/barkeep.js), as on the Quests tab: one thing worth doing, or nothing.
+  const wordBox = el('div', { className: 'word-box', hidden: true });
+  let wordKey = null;
+  function drawWord(state, hero) {
+    const w = barkeepWord(state, hero);
+    const showing = w && !isSetAside(w.id) ? w : null;
+    const key = showing ? showing.id + showing.text : '';
+    if (key === wordKey) return;
+    wordKey = key;
+    wordBox.hidden = !showing;
+    wordBox.replaceChildren(...(showing ? [barkeepCard(showing, (a) => {
+      if (a.kind === 'board') app.open('map', 'board');
+      else if (a.kind === 'skills') app.open('skills', a.section);
+      else if (current) { takeWord(current.hero, a); app.changed(); }
+    }, () => app.changed())] : []));
   }
 
   // Boons running: a chip each, with the time left.
@@ -275,7 +286,7 @@ export function mountHero(root, app) {
   root.append(
     scene,
     el('div', { className: 'hero-head' }, el('div', {}, name, sub), el('div', { className: 'hero-purse' }, gold, score)),
-    boonRow, hp.wrap, xp.wrap, task, parcelBox, choiceBox, cleric, retirePanel,
+    boonRow, hp.wrap, xp.wrap, choiceBox, task, cleric, parcelBox, wordBox, retirePanel,
     el('div', { className: 'chronicle-head' }, el('h3', { className: 'section', textContent: 'Chronicle' }), el('div', { className: 'segs', attrs: { role: 'group', 'aria-label': 'Show' } }, allBtn, hlBtn)),
     list, highlights, noHighlights,
   );
@@ -401,6 +412,7 @@ export function mountHero(root, app) {
     gold.textContent = `${num(hero.gold)} gp`;
     setText(score, `Gear ${num(gearScore(hero))}`);
     drawParcels(hero);
+    drawWord(state, hero);
 
     const max = maxHp(hero);
     hp.fill.style.width = (100 * hero.hp) / max + '%';
@@ -468,7 +480,8 @@ export function mountHero(root, app) {
     const rested = restedOf(hero);
     const news = happeningIn(hero.region, new Date(), state);
     const bounty = hero.bounty;
-    const bKey = boons.map((b) => b.id + Math.ceil((b.until - hero.age) / 60)).join() + (hero.supplies?.potions ?? 0) + '/' + Math.ceil(rested / 60) + '/' + (news?.id ?? '') + '/' + (bounty ? bounty.title + bounty.have : '') + '/' + (hero.streak?.n ?? 0) + (hero.streak?.charm ? 'c' : '');
+    const steady = steadyOf(hero); // a Guard capstone: XP for staying on their feet
+    const bKey = boons.map((b) => b.id + Math.ceil((b.until - hero.age) / 60)).join() + (hero.supplies?.potions ?? 0) + '/' + Math.ceil(rested / 60) + '/' + (news?.id ?? '') + '/' + (bounty ? bounty.title + bounty.have : '') + '/' + (hero.streak?.n ?? 0) + (hero.streak?.charm ? 'c' : '') + '/' + (steady ? steady.hours : '');
     if (bKey !== boonKey) {
       boonKey = bKey;
       const until = (b) => { const s = b.until - hero.age; return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.ceil(s / 60)} min`; };
@@ -483,6 +496,7 @@ export function mountHero(root, app) {
         chips.unshift(el('span', { className: 'boon streak-chip' + (t ? ' hot' : ''), title: 'Rolls since the last natural 1. A natural 20 gives a lucky charm.' }, icon('flame'),
           el('span', { textContent: `Streak ${st.n.toLocaleString('en-GB')}${t ? `, ${tierName(t)}` : ''}${st.charm ? ', charm held' : ''}` })));
       }
+      if (steady?.now) chips.push(el('span', { className: 'boon steady-chip', title: `1% more XP for each hour since the last knockout, up to ${Math.round(steady.most * 100)}%` }, icon('offhand'), el('span', { textContent: `On their feet: +${Math.round(steady.now * 100)}% XP` })));
       if (news) chips.push(el('span', { className: 'boon news-chip', title: news.text }, icon('star'), el('span', { textContent: `Today in ${REGION_BY_ID[hero.region].name}: ${news.name}` })));
       if (bounty) chips.push(el('span', { className: 'boon bounty-chip', title: bounty.about }, icon('board'), el('span', { textContent: `Bounty: ${bounty.title}, ${Math.min(bounty.have, bounty.need)} of ${bounty.need}` })));
       boonRow.replaceChildren(...chips);

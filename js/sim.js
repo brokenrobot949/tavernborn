@@ -62,7 +62,7 @@ export function summarize(events) {
     quests: [], oddJobs: 0, feats: [], clears: [], chapters: [], opened: [], arrived: [], runsLost: 0, confidence: [], moves: 0,
     found: 0, upgrades: [], soldFor: 0, sealed: 0, openedAlone: 0, trophies: [], paragon: [], riftFloors: 0, choicesAlone: 0, deeds: [],
     rares: [], sites: [], bounties: 0, mastery: 0, errands: [],
-    places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0, aside: 0, built: [],
+    places: [], placeJobs: [], renown: [], mapped: [], streakTop: 0, streakEnded: 0, aside: 0, built: [], order: null,
   };
   for (const e of events) {
     if (e.xp) s.xp += e.xp;
@@ -83,13 +83,14 @@ export function summarize(events) {
     else if (e.type === 'mapped') s.mapped.push(e.region);
     else if (e.type === 'streak') { if (e.tier) s.streakTop = Math.max(s.streakTop, e.tier); if (e.ended) s.streakEnded = Math.max(s.streakEnded, e.ended); }
     else if (e.type === 'aside') s.aside += e.aside;
+    else if (e.type === 'order') s.order = e.focus;
     else if (e.type === 'built') s.built.push(e.work);
     else if (e.type === 'feat') s.feats.push(e.region);
     else if (e.type === 'cleared') s.clears.push(e.region);
     else if (e.type === 'chapter') s.chapters.push(e.chapter);
     else if (e.type === 'unlock') s.opened.push(e.region);
     else if (e.type === 'arrive') s.arrived.push(e.region);
-    else if (e.type === 'confidence') s.confidence.push(e.region);
+    else if (e.type === 'confidence') s.confidence.push(e.site ?? e.region);
     else if (e.type === 'skill') s.moves += 1;
     else if (e.type === 'trophy') s.trophies.push(e.region);
     else if (e.type === 'paragon') s.paragon.push(e.rank);

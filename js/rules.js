@@ -307,12 +307,22 @@ export const roundPrice = (bought) => HOUSE.round * (bought + 1);
 export const LEGACY = { perLegend: 0.02, cap: 0.1 }; // XP for every future hero, per retired legend
 export const legacyFor = (legends) => Math.min(LEGACY.cap, LEGACY.perLegend * legends);
 
+// Staying on their feet: the Guard capstones raise XP by `perHour` for every whole hour since the last knockout,
+// up to the capstone's own `steady` number (js/tasks.js, steadyXp).
+export const STEADY = { perHour: 0.01 };
+
+// What Delve can turn into after a clear (`hero.then`; null delves again).
+export const THENS = ['roam', 'quest', 'onward'];
+
 // The Planar Rifts: after level 20, an endless dungeon one floor at a time. Each floor is one
 // roll, harder than the last; hit points come back a little between floors, as on the road. A
 // knockout sends the hero home and the next run starts at floor 1 (or at the floor chosen, with the
 // deep cellar built). Every tenth floor has a
 // Warden, who always leaves a piece of gear and sometimes one of the eight named Legendaries.
+//   pay   what every floor pays on top of a dungeon room of the same length. A run ends in a knockout, so without it
+//         the Rifts paid about half what any other order does at level 20.
 export const RIFT = {
+  pay: { xp: 2.6, gold: 2 },
   secs: [90, 150],
   dcEvery: 3, // +1 DC every this many floors
   damagePerFloor: 0.12,

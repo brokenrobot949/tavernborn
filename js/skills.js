@@ -49,6 +49,7 @@ export const FX_KEYS = {
   rest: 'healing between tasks', potion: 'healing from a potion', potionPrice: 'off the price of a potion', potions: 'extra potions per dungeon run (whole number)',
   speedRoam: 'off the length of monster tasks', speedQuest: 'off the length of quest steps', speedDelve: 'off the length of dungeon rooms',
   quality: 'added to the rarity of everything found, in rarity steps',
+  steady: 'XP from every source, reached 1% for each hour since the last knockout',
   travel: 'off travel time', recovery: 'off knockout recovery', rooms: 'fewer rooms per dungeon run (whole number)',
 };
 

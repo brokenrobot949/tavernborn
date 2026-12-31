@@ -48,6 +48,7 @@ import {
   LEVEL_UP, TAVERN_TASKS, RECOVERED, POTION, BESTIARY_NEW, TRAVEL_TASKS, RETURN_TASK, CAMP_TASKS,
   QUEST_TAKEN, ODD_JOB_TAKEN, QUEST_DONE, FEAT, RUN_LOST, STEP_LOST, DUNGEON_CLEARED, REGION_OPEN,
   CONFIDENCE, STUBBORN, BREATH, CLERIC_PAID, SUBCLASS_READY, ABILITY_READY,
+  THEN_TEXT,
 } from '../data/chronicle.js';
 import {
   ABILITY_LEVELS, INT_XP, random,
@@ -71,7 +72,7 @@ import { boonMods } from './boons.js';
 import { RARES, MASTERY_TEXT } from '../data/rares.js';
 import { SITE_LIST, SITE_BY_ID, KEEPER_BY_ID, SITE_TEXT } from '../data/sites.js';
 import { REGULARS, BOARD_TEXT, HAPPENING_BY_ID, HAPPENING_EFFECT } from '../data/board.js';
-import { RARE, MASTERY, masteryRank, SITE, HAPPENING, REGULAR_EVERY, goldUnit, MENTOR } from './rules.js';
+import { RARE, MASTERY, masteryRank, SITE, HAPPENING, REGULAR_EVERY, goldUnit, MENTOR, STEADY, THENS } from './rules.js';
 import { conditionAt, happeningAt, worldDate } from './world.js';
 import { riftStart, deepPay } from './house.js';
 import { noteRoll, streakKnocked, streakMods, streakFinds, streakRare } from './streak.js';
@@ -155,10 +156,18 @@ function loot(state, hero, events, opts) {
   }
 }
 
+// The Guard capstones: XP that rises with every hour on their feet since the last knockout.
+const steadyXp = (hero, sk = modsOf(hero)) => (sk.n.steady ? Math.min(sk.n.steady, STEADY.perHour * Math.floor((hero.age - (hero.downAt ?? 0)) / 3600)) : 0);
+// The same for the Hero tab: { now, most, hours }, or null without such a capstone.
+export function steadyOf(hero) {
+  const most = skillMods(hero).n.steady;
+  return most ? { now: steadyXp(hero), most, hours: Math.floor((hero.age - (hero.downAt ?? 0)) / 3600) } : null;
+}
+
 // Humans learn 5% faster, Intelligence adds a little XP, retired legends (Phase 6) add theirs, and
 // skills add theirs: `source` is 'roam', 'quest', 'delve', or 'boss'.
 const KEY = { roam: 'Roam', quest: 'Quest', delve: 'Delve', boss: 'Boss', rift: 'Delve' }; // the Rifts count as a dungeon
-const xpBonus = (state, hero, sk, source) => 1 + (hero.race === 'human' ? 0.05 : 0) + INT_XP * Math.max(0, mod(hero.abilities.int)) + (state.tavern.legacyBonus ?? 0) + restedXp(hero) + sk.n.xp + sk.n['xp' + KEY[source]];
+const xpBonus = (state, hero, sk, source) => 1 + (hero.race === 'human' ? 0.05 : 0) + INT_XP * Math.max(0, mod(hero.abilities.int)) + (state.tavern.legacyBonus ?? 0) + restedXp(hero) + steadyXp(hero, sk) + sk.n.xp + sk.n['xp' + KEY[source]];
 const goldBonus = (hero, sk, source) => (1 + 0.05 * mod(hero.abilities.cha)) * (1 + sk.n.gold + sk.n['gold' + KEY[source]]);
 const quicker = (seconds, share, least = 5) => Math.max(least, Math.round(seconds * (1 - Math.min(0.75, share))));
 
@@ -896,7 +905,19 @@ function resolveBoss(state, hero, task, events) {
     knockOut(state, hero, { id: b.id, level: d.level, dc: b.dc, defeat: `Defeated by ${midSentence(b.name)}. ${b.ko}` }, events, 'boss');
   }
   levelUps(state, hero, xp, events);
+  if (won) moveOn(hero, events, d);
   if (hero.knockedOutUntil == null) rest(state, hero, events);
+}
+
+// A clear, and the order said what comes after it: Delve turns into Roam or Quest, or the hero takes the road
+// on and quests there. With no road to take yet (or none they are the level for), 'onward' quests where they are.
+function moveOn(hero, events, place) {
+  if (hero.focus !== 'delve' || !THENS.includes(hero.then)) return;
+  const next = REGIONS[REGION_INDEX[hero.region] + 1];
+  const onward = hero.then === 'onward' && !hero.travelTo && !!next && hero.level >= next.levels[0] && regionOpen(hero, next.id);
+  hero.focus = hero.then === 'roam' ? 'roam' : 'quest';
+  if (onward) hero.travelTo = next.id;
+  emit(hero, events, 'order', fill(THEN_TEXT[onward ? 'onward' : hero.focus], { dungeon: midSentence(place.name), place: midSentence(next?.name ?? ''), name: hero.name }), { focus: hero.focus, region: onward ? next.id : hero.region });
 }
 
 // One floor of the Planar Rifts. Floor 1 is about as hard as a room of the last dungeon; each
@@ -916,8 +937,8 @@ function resolveRiftFloor(state, hero, task, events) {
     name: `Floor ${floor}`, level: MAX_LEVEL, check: RIFT_TEXT.check, trap: true,
     dc: d.dc + nr.dc + Math.floor((floor - 1) / nr.dcEvery),
     dmg: Math.round(d.dmg * nr.dmg * (1 + RIFT.damagePerFloor * (floor - 1))),
-    xp: Math.round((task.worth ?? task.duration) * DELVE_XP_PER_SECOND * up * nr.xp),
-    gold: [Math.round(d.gold[0] * up * nr.gold), Math.round(d.gold[1] * up * nr.gold)],
+    xp: Math.round((task.worth ?? task.duration) * DELVE_XP_PER_SECOND * RIFT.pay.xp * up * nr.xp),
+    gold: d.gold.map((g) => Math.round(g * RIFT.pay.gold * up * nr.gold)),
     hit: RIFT_TEXT.hit.map(f), miss: RIFT_TEXT.miss.map(f), crit: f(RIFT_TEXT.crit), fumble: f(RIFT_TEXT.fumble),
     defeat: f(RIFT_TEXT.ko),
   };
@@ -958,6 +979,7 @@ function foeRank(id) {
 function knockOut(state, hero, foe, events, source) {
   hero.hp = 0;
   hero.stats.knockouts += 1;
+  hero.downAt = hero.age;
   streakKnocked(hero, events);
   if (foe.id) {
     hero.grudges[foe.id] = true;
@@ -1048,6 +1070,14 @@ export function orderDelve(hero, siteId = null) {
   if (siteId != null && SITE_BY_ID[siteId]?.region !== hero.region) return false;
   hero.site = siteId;
   return setFocus(hero, 'delve');
+}
+
+// What Delve turns into once the place is cleared (one of THENS), or null to go straight back in. It stays as set
+// until changed, and does nothing under any other order.
+export function setThen(hero, then) {
+  if (then !== null && !THENS.includes(then)) return false;
+  hero.then = then;
+  return true;
 }
 
 // Walk to an open region when the current task ends. Ordering the region the hero is already in

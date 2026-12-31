@@ -17,7 +17,7 @@ import { MONSTERS } from '../../data/monsters.js';
 import { DUNGEONS } from '../../data/dungeons.js';
 import { CHAPTERS } from '../../data/story.js';
 import { regionOpen } from '../hero.js';
-import { currentQuest, setFocus, orderTravel, orderDelve, delveTarget, storyReady, storyOpensAt } from '../tasks.js';
+import { currentQuest, setFocus, setThen, orderTravel, orderDelve, delveTarget, storyReady, storyOpensAt } from '../tasks.js';
 import { RARES } from '../../data/rares.js';
 import { SITES } from '../../data/sites.js';
 import { QUESTS } from '../../data/quests.js';
@@ -32,7 +32,7 @@ import { icon, ICONS } from './icons.js';
 import { SpriteView, heroLook } from '../sprite.js';
 import { portraitOf } from '../tavern.js';
 import { questLogKey, liveCount, logCard, bar, mountQuestSheet } from './questlog.js';
-import { barkeepWord, setAside, isSetAside } from './barkeep.js';
+import { barkeepWord, barkeepCard, takeWord, isSetAside } from './barkeep.js';
 import { riftRuleOn, RIFT_RULE_BY_ID } from '../rifts.js';
 import { riftStart } from '../house.js';
 import { drawCloseup, frontier, CU_W, CU_H, PLACE_ICON } from './closeup.js';
@@ -153,9 +153,9 @@ function orderHelp(hero) {
   const lines = [
     ['Roam', 'fights the region\'s monsters one at a time. Low risk, steady XP, and it fills the Bestiary.'],
     ['Quest', `takes jobs from the quest board, 5 to 8 steps each. Better gold, and every finished quest pays a piece of gear; a story quest's is picked for the slot that needs it most. Today's errand comes first, then the next story quest once it opens, then odd jobs, every fourth of them for the region's regular. All ${STORY_QUESTS} story quests in a region earn a Feat, worth one bonus skill point.`],
-    ['Delve', 'runs the dungeon or a lesser delve, chosen under Places on the region\'s card. Hit points do not come back between rooms, and a knockout loses the run and nothing else. A dungeon\'s first clear opens the next region; a lesser delve is short, opens no road, and its keeper gives a good piece of gear the first time.'],
+    ['Delve', 'runs the dungeon or a lesser delve, chosen under Places on the region\'s card. Hit points do not come back between rooms, and a knockout loses the run and nothing else. A dungeon\'s first clear opens the next region; a lesser delve is short, opens no road, and its keeper gives a good piece of gear the first time. "After a clear" says what comes next: the same again, or one clear and then other work.'],
   ];
-  if (hero.level >= MAX_LEVEL) lines.push(['Rifts', `goes down ${mid(RIFT_NAME)}, one floor at a time, from wherever the hero stands. ${RIFT_TEXT.about} Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor ${world ? riftStart(world) : 1}. Each day the Rifts follow a rule, and a run keeps the rule it began under.`]);
+  if (hero.level >= MAX_LEVEL) lines.push(['Rifts', `goes down ${mid(RIFT_NAME)}, one floor at a time, from wherever the hero stands. ${RIFT_TEXT.about} It is the best XP there is at level ${MAX_LEVEL}, and the most knockouts; the quest board pays better in gold. Hit points come back a little between floors, but only the potions carried in can be drunk. A Warden on every ${RIFT.wardenEvery}th floor leaves gear, and sometimes one of the eight named Legendaries. A knockout ends the run; the next starts at floor ${world ? riftStart(world) : 1}. Each day the Rifts follow a rule, and a run keeps the rule it began under.`]);
   return el('details', { className: 'order-help' },
     el('summary', { textContent: 'How orders work' }),
     ...lines.map(([name, text]) => el('p', {}, el('strong', { textContent: name }), ` ${text}`)),
@@ -292,23 +292,13 @@ export function mountMap(root, app) {
   function barkeep(state, hero) {
     const w = barkeepWord(state, hero);
     if (!w || isSetAside(w.id)) return null;
-    const act = () => {
-      const a = w.act;
-      if (a.kind === 'quest') setFocus(hero, 'quest');
-      else if (a.kind === 'delve') orderDelve(hero, a.site);
-      else if (a.kind === 'rift') setFocus(hero, 'rift');
-      else if (a.kind === 'travel') { orderTravel(hero, a.region); selected = a.region; part = 'overview'; }
-      else if (a.kind === 'board') { sheet.open('board'); return; }
+    return barkeepCard(w, (a) => {
+      if (a.kind === 'board') { sheet.open('board'); return; }
+      if (a.kind === 'skills') { app.open('skills', a.section); return; }
+      takeWord(hero, a);
+      if (a.kind === 'travel') { selected = a.region; part = 'overview'; }
       app.changed();
-    };
-    return el('section', { className: 'barkeep-word' },
-      el('span', { className: 'barkeep-face', attrs: { 'aria-hidden': 'true' } }, icon('mug')),
-      el('div', { className: 'barkeep-text' },
-        el('p', { className: 'barkeep-who', textContent: 'The barkeep\'s word' }),
-        el('p', { className: 'barkeep-say', textContent: w.text }),
-        el('div', { className: 'barkeep-acts' },
-          el('button', { type: 'button', className: 'btn primary', onclick: act }, icon(w.act.icon), el('span', { textContent: w.act.label })),
-          el('button', { type: 'button', className: 'btn quiet', textContent: 'Not now', onclick: () => { setAside(w.id); app.changed(); } }))));
+    }, () => app.changed());
   }
 
   function orders(hero) {
@@ -321,8 +311,30 @@ export function mountMap(root, app) {
         return b;
       })),
       el('p', { className: 'order-line' }, el('strong', { textContent: lead }), ` ${rest}`),
+      hero.focus === 'delve' ? thenRow(hero) : null,
       streakMeter(hero),
       orderHelp(hero));
+  }
+
+  // What Delve turns into once the place is cleared (`setThen`). Without it the hero goes back in until told otherwise.
+  function thenRow(hero) {
+    const next = REGIONS[REGION_INDEX[hero.region] + 1];
+    const options = [[null, 'Delve again', 'repeat'], ['roam', 'Roam', 'swords'], ['quest', 'Quest', 'scroll'], next ? ['onward', 'Travel on', 'boots'] : null].filter(Boolean);
+    const now = options.some(([id]) => id === hero.then) ? hero.then : hero.then === 'onward' ? 'quest' : null;
+    const says = {
+      again: `${hero.name} goes back in after every clear, until told otherwise. Three defeats running end in roaming.`,
+      roam: 'One clear, and then back to roaming here.',
+      quest: 'One clear, and then to the quest board here.',
+      onward: next ? `One clear, and then on to ${next.name} to quest, if the road is open and ${hero.name} is level ${next.levels[0]} by then. If not, to the quest board here.` : '',
+    };
+    return el('div', { className: 'then', attrs: { role: 'group', 'aria-label': 'After a clear' } },
+      el('p', { className: 'then-head', textContent: 'After a clear' }),
+      el('div', { className: 'then-btns' }, ...options.map(([id, label, glyph]) => {
+        const b = el('button', { type: 'button', className: 'then-btn', onclick: () => { setThen(hero, id); app.changed(); } }, icon(glyph), el('span', { textContent: label }));
+        b.setAttribute('aria-pressed', String(now === id));
+        return b;
+      })),
+      el('p', { className: 'hint', textContent: says[now ?? 'again'] }));
   }
 
   // The streak (js/streak.js): rolls since the last natural 1, its tier and what that gives, and the charm.
@@ -566,7 +578,7 @@ export function mountMap(root, app) {
     if (view && !regionOpen(hero, view)) view = null;
     const next = JSON.stringify([questLogKey(state, hero), ruleToday().id, riftStart(state), part, word && !isSetAside(word.id) ? word.id : null, view, picked,
       hero.streak?.n, hero.streak?.charm, hero.streak?.best, hero.explore, hero.found, hero.renown, hero.placeJobs,
-      hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.returning, hero.focus, selected, hero.dungeonClears, hero.feats.length,
+      hero.id, hero.name, hero.level, hero.region, hero.travelTo, hero.returning, hero.focus, hero.then, selected, hero.dungeonClears, hero.feats.length,
       qp?.done, qp?.step, qp?.odd, qp?.started, qp?.job?.title, qp?.errand?.id, hero.delve?.room, hero.delve?.rooms, hero.rift?.floor, hero.stats.riftBest,
       hero.currentTask?.kind, hero.currentTask?.to, hero.knockedOutUntil != null,
       MONSTERS[selected].filter((m) => hero.bestiary[m.id]).length,
@@ -708,5 +720,6 @@ export function mountMap(root, app) {
     placeWalker(hero);
     sheet.refresh(state, hero);
   }
-  return { update: updateAll };
+  // Another screen may ask for the notice board, which slides up over the map.
+  return { update: updateAll, open: (what) => { if (what === 'board') sheet.open('board'); } };
 }

@@ -61,4 +61,14 @@ export const DEEDS = [
   // The highest renown in a region: its last rank's name is the title.
   ...REGIONS.map((r) => ({ id: `renown_${r.id}`, name: `Renowned in ${r.name}`, about: `Reach the highest renown in ${r.name}.`, title: RENOWN_RANKS[r.id][4], test: (h) => renownRank(h, r.id) >= 5 })),
 ];
+// How the Stats tab groups them.
+export const DEED_GROUPS = [
+  { name: 'The dice', deeds: ['lucky', 'luckier', 'clumsy', 'unstoppable'] },
+  { name: 'Monsters and bruises', deeds: ['goosed', 'regular', 'unbruised', 'naturalist', 'everything', 'sharp_eyed', 'rarities', 'authority'] },
+  { name: 'Down below', deeds: ['first_clear', 'delver', 'dragon', 'small_doors', 'deep'] },
+  { name: 'Paid work', deeds: ['odd_jobs', 'dependable', 'bounties', 'obliging', 'timely'] },
+  { name: 'Gold and gear', deeds: ['pedlar', 'resplendent', 'regalia', 'comfortable', 'solvent'] },
+  { name: 'The road and the tavern', deeds: ['cartographer', 'decisive', 'self_reliant', 'customer', 'festive', 'friend', 'paragon'] },
+  { name: 'Renown', deeds: REGIONS.map((r) => `renown_${r.id}`) },
+];
 export const DEED_BY_ID = Object.fromEntries(DEEDS.map((d) => [d.id, d]));

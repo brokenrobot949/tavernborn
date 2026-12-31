@@ -32,7 +32,7 @@
 /* ----- The game (index.html). Phone first: one tab at a time above a fixed tab bar. ----- */
 .game { max-width: 520px; margin: 0 auto; }
 .views { padding: 0 12px calc(72px + env(safe-area-inset-bottom)); }
-.view { display: grid; gap: 10px; padding-top: 10px; align-content: start; }
+.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 10px; align-content: start; }
 
 .tabbar {
   position: fixed;

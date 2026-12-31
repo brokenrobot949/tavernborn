@@ -41,7 +41,7 @@ import { newSave } from '../js/state.js';
 import { createHero, assignScores, defaultAppearance, raiseAbility, STANDARD_ARRAY } from '../js/hero.js';
 import { TREES, BRANCH_BY_ID, canChooseSubclass, chooseSubclass, canLearn, learnSkill } from '../js/skills.js';
 import { ABILITY_MAX } from '../js/rules.js';
-import { setFocus, orderTravel, orderDelve, storyReady } from '../js/tasks.js';
+import { setFocus, setThen, orderTravel, orderDelve, storyReady } from '../js/tasks.js';
 import { enchant, reforge, enchantPrice, forgePrice } from '../js/smith.js';
 import { SITES } from '../data/sites.js';
 import { MAX_LEVEL, LEVEL_TARGET_HOURS, STORY_QUESTS, WHAT_IF } from '../js/rules.js';
@@ -159,12 +159,13 @@ export function steer(hero, sim, style) {
 
 // Run one hero from creation until they are level 20 and have cleared the last dungeon (or
 // `maxDays`). `world` is 'road' or 'vale'; `style` is 'balanced' or 'roam'.
-export function runHero({ seed, cls, race, subclass = TREES[cls].branches[0].id }, { world = 'road', style = 'balanced', early = 0, maxDays = 60, chunk = 300, growth = true, shop: shops = true, smith = false, tavern = null, sites = true } = {}) {
+export function runHero({ seed, cls, race, subclass = TREES[cls].branches[0].id }, { world = 'road', style = 'balanced', early = 0, maxDays = 60, chunk = 300, growth = true, shop: shops = true, smith = false, tavern = null, sites = true, then = null } = {}) {
   const save = newSave(seed, 0);
   if (tavern) save.tavern = JSON.parse(JSON.stringify(tavern));
   const hero = createHero(save, { name: 'Sim', race, cls, appearance: defaultAppearance(race), baseScores: assignScores(cls, STANDARD_ARRAY) });
   save.heroes.push(hero);
   save.activeHeroId = hero.id;
+  setThen(hero, then); // what Delve turns into after a clear; it matters only to a player who looks in seldom
   const out = {
     cls, race, subclass, moves: 0, reach: new Array(MAX_LEVEL + 1).fill(null), knockouts: 0, potions: 0, koSeconds: 0, koAtLevel: new Array(MAX_LEVEL + 1).fill(0),
     koBy: { roam: 0, quest: 0, delve: 0, boss: 0 }, clears: {}, runsLost: {}, quests: 0, feats: 0, tasks: 0, level: 1,

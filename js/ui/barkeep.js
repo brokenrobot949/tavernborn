@@ -1,11 +1,11 @@
-// The barkeep's word, at the top of the Quests tab: one thing worth doing now, with a button that gives
-// the order. It only reads the save and says what other screens already show; the button calls the
+// The barkeep's word, on the Hero and Quests tabs: one thing worth doing now, with a button that gives
+// the order (`barkeepCard`). A tavern's first hero also gets three words of introduction (`firstWord`). It only reads the save and says what other screens already show; the button calls the
 // same order functions as the rest of the tab. Nothing is said while the hero is on the road, knocked
 // out, or part-way through a dungeon or the Rifts, since any new order would pull them out of it.
 //
 // A suggestion is { id, text, act }, where `act` is { kind, label, icon } and, by kind:
 // 'quest' (order Quest here), 'delve' (with `site`, an id or null for the dungeon), 'travel' (with
-// `region`), 'rift' (order the Rifts), or 'board' (open the notice board). `id` changes whenever the
+// `region`), 'rift' (order the Rifts), 'board' (open the notice board), or 'skills' (open the Skills tab). `id` changes whenever the
 // advice does, so "Not now" can put one suggestion aside for the day without silencing the next.
 
 import { REGIONS, REGION_INDEX } from '../../data/regions.js';
@@ -13,16 +13,39 @@ import { DUNGEONS } from '../../data/dungeons.js';
 import { QUESTS } from '../../data/quests.js';
 import { SITES } from '../../data/sites.js';
 import { regionOpen } from '../hero.js';
-import { delveTarget, storyReady, storyOpensAt } from '../tasks.js';
+import { delveTarget, storyReady, storyOpensAt, setFocus, setThen, orderDelve, orderTravel } from '../tasks.js';
 import { happeningsOn, dayOf } from '../world.js';
 import { canTake } from '../board.js';
 import { nextPlaceJob } from '../explore.js';
+import { pending, canChooseSubclass } from '../skills.js';
 import { STORY_QUESTS, MAX_LEVEL } from '../rules.js';
+import { el } from './dom.js';
+import { icon } from './icons.js';
 
 const mid = (name) => name.replace(/^The /, 'the ');
 const STALE_STORY = 3; // levels past a story quest's own level after which the barkeep stops mentioning it
 
+// For a player who has not done this before: the first hero of a tavern with no legends, until they have learned a
+// skill and chosen a subclass. Said even while the hero is busy, since none of it calls them away.
+function firstWord(state, hero, say) {
+  if (state.tavern.legends.length || state.heroes.length > 1) return null;
+  if (hero.level === 1 && hero.focus === 'roam') {
+    return say('first', `${hero.name} carries on, watched or not. Roaming is a quiet start; the quest board pays better, and in gear.`,
+      { kind: 'quest', label: 'Quest here', icon: 'scroll' });
+  }
+  if (!hero.skills.length && pending(hero).points) {
+    return say('skill', `${hero.name} has a skill point and nothing learned. It can wait, but it does more good spent.`, { kind: 'skills', section: 'tree', label: 'Choose a skill', icon: 'book' });
+  }
+  if (canChooseSubclass(hero)) {
+    return say('subclass', `${hero.name} is ready to choose a subclass: one branch of the skill tree to make their own.`, { kind: 'skills', section: 'subclass', label: 'Choose a subclass', icon: 'crown' });
+  }
+  return null;
+}
+
 export function barkeepWord(state, hero, now = new Date()) {
+  const say = (what, text, act) => ({ id: `${hero.id}:${hero.region}:${what}`, text, act });
+  const first = firstWord(state, hero, say);
+  if (first && !isSetAside(first.id, now)) return first;
   const t = hero.currentTask;
   if (hero.knockedOutUntil != null || hero.travelTo || hero.returning || hero.delve || hero.rift
     || t?.kind === 'travel' || t?.kind === 'return' || t?.kind === 'tavern') return null;
@@ -31,8 +54,9 @@ export function barkeepWord(state, hero, now = new Date()) {
   const news = happeningsOn(now, state);
   const ranToday = (h) => (hero.errands ?? []).includes(`${h.id}-${h.day}`);
   const delvingAt = (place) => hero.focus === 'delve' && delveTarget(hero) === place;
-  const say = (what, text, act) => ({ id: `${hero.id}:${r.id}:${what}`, text, act });
   const quest = { kind: 'quest', label: 'Quest here', icon: 'scroll' };
+  // A delve the barkeep suggests is for one clear: the hero goes back to what they were doing (`takeWord`).
+  const after = hero.focus === 'roam' ? ' After it, back to roaming.' : hero.focus === 'quest' ? ' After it, back to the quest board.' : '';
 
   // Here: today's errand, then the next story quest.
   const h = news[r.id];
@@ -52,12 +76,12 @@ export function barkeepWord(state, hero, now = new Date()) {
   const d = DUNGEONS[r.id];
   const next = REGIONS[i + 1];
   if (!(hero.dungeonClears[r.id] > 0) && hero.level >= d.level && !delvingAt(d)) {
-    return say('dungeon', `${hero.name} is ready for ${mid(d.name)}. ${next ? `Clearing it opens the road to ${next.name}.` : 'It is the last dungeon of the road.'}`,
+    return say('dungeon', `${hero.name} is ready for ${mid(d.name)}. ${next ? `Clearing it opens the road to ${next.name}.` : 'It is the last dungeon of the road.'}${after}`,
       { kind: 'delve', site: null, label: 'Delve there', icon: 'door' });
   }
   const site = SITES[r.id].find((s) => !hero.siteClears?.[s.id] && s.level <= hero.level);
   if (site && !delvingAt(site)) {
-    return say(`site:${site.id}`, `${hero.name} has not cleared ${mid(site.name)} yet. Its keeper gives a good piece of gear the first time.`,
+    return say(`site:${site.id}`, `${hero.name} has not cleared ${mid(site.name)} yet. Its keeper gives a good piece of gear the first time.${after}`,
       { kind: 'delve', site: site.id, label: 'Delve there', icon: 'flag' });
   }
 
@@ -85,7 +109,7 @@ export function barkeepWord(state, hero, now = new Date()) {
 
   // At the end of the road, the Rifts under the tavern.
   if (hero.level >= MAX_LEVEL && hero.focus !== 'rift') {
-    return say('rifts', `The Planar Rifts are open to ${hero.name}. Each floor down pays better than the last.`,
+    return say('rifts', `The Planar Rifts are open to ${hero.name}. Nothing else pays as much XP, or knocks as many people out, and the Wardens there give up Legendaries at level ${MAX_LEVEL}.`,
       { kind: 'rift', label: 'Go down', icon: 'vortex' });
   }
 
@@ -97,11 +121,36 @@ export function barkeepWord(state, hero, now = new Date()) {
   return null;
 }
 
-// "Not now": one suggestion put aside until the day changes, remembered on the device, not the save.
+// Carry out a suggestion's order. Returns false for the ones that only open a screen.
+export function takeWord(hero, act) {
+  if (act.kind === 'quest') return setFocus(hero, 'quest');
+  if (act.kind === 'rift') return setFocus(hero, 'rift');
+  if (act.kind === 'travel') return orderTravel(hero, act.region);
+  if (act.kind === 'delve') {
+    if (hero.focus === 'roam' || hero.focus === 'quest') setThen(hero, hero.focus);
+    return orderDelve(hero, act.site);
+  }
+  return false;
+}
+
+// The card itself. `onAct(act)` when its button is tapped, `onAside()` for "Not now".
+export function barkeepCard(w, onAct, onAside) {
+  return el('section', { className: 'barkeep-word' },
+    el('span', { className: 'barkeep-face', attrs: { 'aria-hidden': 'true' } }, icon('mug')),
+    el('div', { className: 'barkeep-text' },
+      el('p', { className: 'barkeep-who', textContent: 'The barkeep\'s word' }),
+      el('p', { className: 'barkeep-say', textContent: w.text }),
+      el('div', { className: 'barkeep-acts' },
+        el('button', { type: 'button', className: 'btn primary', onclick: () => onAct(w.act) }, icon(w.act.icon), el('span', { textContent: w.act.label })),
+        el('button', { type: 'button', className: 'btn quiet', textContent: 'Not now', onclick: () => { setAside(w.id); onAside(); } }))));
+}
+
+// "Not now": a suggestion put aside until the day changes, remembered on the device, not the save.
 const NOT_NOW = 'tavernborn.barkeep.notnow';
+function asideToday(now) {
+  try { const [day, ...ids] = localStorage.getItem(NOT_NOW)?.split('|') ?? []; return day === String(dayOf(now)) ? ids : []; } catch { return []; }
+}
 export function setAside(id, now = new Date()) {
-  try { localStorage.setItem(NOT_NOW, `${dayOf(now)}|${id}`); } catch { /* not remembered, which is fine */ }
+  try { localStorage.setItem(NOT_NOW, [dayOf(now), ...asideToday(now).filter((x) => x !== id), id].join('|')); } catch { /* not remembered, which is fine */ }
 }
-export function isSetAside(id, now = new Date()) {
-  try { return localStorage.getItem(NOT_NOW) === `${dayOf(now)}|${id}`; } catch { return false; }
-}
+export const isSetAside = (id, now = new Date()) => asideToday(now).includes(id);

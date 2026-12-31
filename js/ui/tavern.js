@@ -9,6 +9,8 @@
 // once-a-second redraw. Buttons that spend a lot or cannot be undone ask for a second tap.
 
 import { exportSave, importSave } from '../state.js';
+import { backups, copyAge, noteCopied } from '../keep.js';
+import { backupList } from './recover.js';
 import { clericFee, payCleric, foeName } from '../tasks.js';
 import { respec, respecCost, subclassName, BRANCH_BY_ID } from '../skills.js';
 import { respecPrice, MAX_LEVEL, REST } from '../rules.js';
@@ -87,11 +89,13 @@ export function mountTavern(root, app) {
     outMsg.textContent = `Save string made (${out.value.length.toLocaleString('en-US')} characters). Copy it somewhere safe.`;
   };
   const copy = async () => {
-    if (!out.value) makeString();
+    makeString();
     try {
       await navigator.clipboard.writeText(out.value);
-      outMsg.textContent = 'Copied.';
+      noteCopied();
+      outMsg.textContent = 'Copied. Paste it somewhere off this device: a note, or a message to yourself.';
     } catch {
+      noteCopied(); // the text is there to be copied by hand
       out.focus();
       out.select();
       outMsg.textContent = 'Could not copy automatically. The text is selected; copy it by hand.';
@@ -107,6 +111,21 @@ export function mountTavern(root, app) {
       inMsg.textContent = err.message;
     }
   };
+
+  // ----- backups on this device, and how long since the save was copied off it (js/keep.js) -----
+  const copyLine = el('p', { className: 'copy-line' });
+  const backupBox = el('div', {});
+  let backupKey = '';
+  function drawKeeping() {
+    const age = copyAge();
+    const words = age.due ? `${age.copied ? `It is ${age.days} days since this tavern was last copied off this device.` : 'This tavern has never been copied off this device.'} If the phone is lost, or its browser is cleared, so is the tavern.`
+      : age.copied ? `Last copied ${age.days === 0 ? 'today' : age.days === 1 ? 'yesterday' : `${age.days} days ago`}.` : 'Not copied off this device yet.';
+    if (copyLine.textContent !== words) copyLine.textContent = words;
+    copyLine.classList.toggle('due', age.due);
+    tabs.badge('settings', age.due ? '1' : '');
+    const key = JSON.stringify(backups());
+    if (key !== backupKey) { backupKey = key; backupBox.replaceChildren(backupList((save) => app.replaceSave(save))); }
+  }
 
   // ----- the sign and the common room -----
   const commonRoom = mountCommonRoom();
@@ -191,7 +210,9 @@ export function mountTavern(root, app) {
 
   const page = (id, label, glyph, ...kids) => ({ id, label, icon: icon(glyph), node: el('div', {}, ...kids) });
   const pages = [
-    page('merchant', 'Merchant', 'cart',
+    page('merchant', 'Taproom', 'mug',
+      el('div', { className: 'at-bar' }, el('div', { className: 'bar-talk-box' }, icon('mug'), talk), house.bar),
+      festivalBox,
       el('section', { className: 'panel' }, merchantBox)),
     page('upgrades', 'House', 'hammer', house.node),
     page('smith', 'Smith', 'weapon',
@@ -229,11 +250,16 @@ export function mountTavern(root, app) {
       mountSettings(),
       el('section', { className: 'panel' },
         el('h3', { textContent: 'Save' }),
-        el('p', { className: 'hint', textContent: 'The game saves itself on this device every few seconds. A save string holds the whole tavern: every hero, the upgrades, and the Hall. Use it to move to another device or keep a backup.' }),
+        el('p', { className: 'hint', textContent: 'The game saves itself on this device every few seconds. A save string holds the whole tavern: every hero, the upgrades, and the Hall. Use it to move to another device or keep a copy.' }),
+        copyLine,
         el('div', { className: 'row' },
-          el('button', { className: 'btn', type: 'button', textContent: 'Make save string', onclick: makeString }),
-          el('button', { className: 'btn', type: 'button', textContent: 'Copy', onclick: copy })),
+          el('button', { className: 'btn primary', type: 'button', textContent: 'Copy the save string', onclick: copy }),
+          el('button', { className: 'btn', type: 'button', textContent: 'Show it', onclick: makeString })),
         out, outMsg),
+      el('section', { className: 'panel' },
+        el('h3', { textContent: 'Backups on this device' }),
+        el('p', { className: 'hint', textContent: 'The save as it was when the game was first opened each day, for the last three days played. Going back to one replaces the whole tavern; the tavern as it stands now is backed up first.' }),
+        backupBox),
       el('section', { className: 'panel' },
         el('h3', { textContent: 'Load a save string' }),
         input,
@@ -246,16 +272,14 @@ export function mountTavern(root, app) {
         el('div', { className: 'row' }, el('a', { className: 'btn link', href: 'tools/simulate.html', textContent: 'Open the pacing simulator' })),
         el('p', { className: 'hint', textContent: 'Runs 500 heroes through the game rules at high speed and charts when each level lands. It does not touch your save.' }))),
   ];
-  const tabs = sectionTabs('tavern', pages);
+  const tabs = sectionTabs('tavern', pages, () => { if (current) update(current.state, current.hero); });
   tabs.nav.classList.add('two-rows'); // eight sections: four pills above, four below, so the names have room
   root.append(
     el('header', { className: 'inn-sign' }, el('span', { className: 'sign-chain left' }), el('span', { className: 'sign-chain right' }),
       signBoard),
     signEditor,
-    commonRoom.room,
-    el('div', { className: 'at-bar' }, el('div', { className: 'bar-talk-box' }, icon('mug'), talk), house.bar),
-    festivalBox,
     tabs.nav,
+    commonRoom.room,
     ...pages.map((p) => p.node),
   );
 
@@ -270,6 +294,8 @@ export function mountTavern(root, app) {
     const moving = tabs.current() === 'upgrades' && house.furnishing();
     if (!moving) house.leave();
     root.classList.toggle('furnishing', moving);
+    // The room is part of the Taproom and of the House, where it shows what the money went on.
+    commonRoom.room.hidden = !['merchant', 'upgrades'].includes(tabs.current());
     commonRoom.update(state, house.trying());
     const toast = house.toast(); // the last round's line stays a while
     if (toast) { talkAt = -1; if (talk.textContent !== named(toast)) talk.textContent = named(toast); return; }
@@ -358,7 +384,10 @@ export function mountTavern(root, app) {
     const key = smithKey(hero);
     if (key === smithKeyNow) return;
     smithKeyNow = key;
-    smithBox.replaceChildren(...smithPanel(state, hero, () => { smithKeyNow = ''; app.changed(); }));
+    smithBox.replaceChildren(...smithPanel(state, hero, {
+      done: () => { smithKeyNow = ''; app.changed(); },
+      redraw: () => { smithKeyNow = ''; if (current) drawSmith(current.state, current.hero); },
+    }));
   }
 
   // The hero of the tavern with the highest Paragon rank, once one is Paragon 5: the bar talks about them.
@@ -640,6 +669,7 @@ export function mountTavern(root, app) {
     drawRoster(state);
     drawRest(state);
     drawHall(state, hero);
+    drawKeeping();
   }
-  return { update };
+  return { update, open: (id) => tabs.show(id, true) };
 }

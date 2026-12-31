@@ -1,4 +1,6 @@
-// The "While you were away" card, built from the events `advance` returned for the gap.
+// The "While you were away" card, built from the events `advance` returned for the gap. Three parts: what
+// mattered most (four headlines at most, with the XP, gold, and tasks under them), what is waiting for the
+// player (each a button that goes there), and the whole list folded away.
 
 import { PLACE_BY_ID, RENOWN_RANKS } from '../../data/places.js';
 import { tierName } from '../streak.js';
@@ -8,16 +10,54 @@ import { foeName } from '../tasks.js';
 import { pending } from '../skills.js';
 import { TIERS } from '../../data/items.js';
 import { el, num, duration } from './dom.js';
+import { icon } from './icons.js';
 import { DEED_BY_ID } from '../../data/deeds.js';
 import { SITE_BY_ID } from '../../data/sites.js';
 import { WORK_BY_ID } from '../../data/house.js';
 
-export function showAway(root, { seconds, summary: s, hero }) {
+const many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : more}`;
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const MOST = 4; // headlines
+const BACK_TO = { roam: 'roaming', quest: 'the quest board' };
+
+// What mattered, the most important first: [icon, words, a rarity's colour if it is a piece of gear].
+function headlines(s, hero, { places, dungeons, names }) {
+  const best = [...s.upgrades].sort((a, b) => b.tier - a.tier)[0];
+  const all = [
+    s.levels.length ? ['up', `Reached level ${hero.level}${s.levels.length > 1 ? `, ${s.levels.length} levels up` : ''}`] : null,
+    s.opened.length ? ['flag', `Cleared ${dungeons(s.clears)} and opened the road to ${places(s.opened)}`]
+      : s.clears.length ? ['door', `Cleared ${dungeons(s.clears)}${s.clears.length > 1 ? `, ${many(s.clears.length, 'run')}` : ''}`] : null,
+    s.paragon.length ? ['crown', `Reached Paragon rank ${Math.max(...s.paragon)}`] : null,
+    s.built.length ? ['hammer', `Paid off ${s.built.map((id) => WORK_BY_ID[id].name.toLowerCase()).join(' and ')} at the tavern`] : null,
+    best && best.tier >= 3 ? ['trinket', `Now wearing ${best.name}, ${TIERS[best.tier].name}`, TIERS[best.tier].color] : null,
+    s.feats.length ? ['star', `Earned ${s.feats.length === 1 ? 'a Feat' : many(s.feats.length, 'Feat')}, and a skill point with ${s.feats.length === 1 ? 'it' : 'each'}`] : null,
+    s.quests.length ? ['scroll', s.quests.length === 1 ? `Finished ${s.quests[0]}` : `Finished ${many(s.quests.length, 'story quest')}`] : null,
+    s.renown.length ? ['medal', `${RENOWN_RANKS[s.renown.at(-1).region][s.renown.at(-1).rank - 1]} in ${places([s.renown.at(-1).region])}`] : null,
+    s.deeds.length ? ['medal', `A deed done: ${list(s.deeds.map((id) => DEED_BY_ID[id]?.name).filter(Boolean).slice(0, 2))}`] : null,
+    s.sites.length ? ['flag', `Cleared ${list([...new Set(s.sites)].map((id) => SITE_BY_ID[id]?.name).filter(Boolean).slice(0, 2))}`] : null,
+    s.riftFloors ? ['vortex', `${many(s.riftFloors, 'floor')} of the Planar Rifts cleared`] : null,
+    s.arrived.length && !s.opened.length ? ['boots', `Walked to ${places(s.arrived.slice(-1))}`] : null,
+    s.rares.length ? ['eye', s.rares.length === 1 ? `Beat a rare one: ${names(s.rares)}` : `Beat ${many(s.rares.length, 'rare monster')}`] : null,
+    s.places.length ? ['compass', `Found ${s.places.length === 1 ? PLACE_BY_ID[s.places[0]]?.name : many(s.places.length, 'place')} while exploring`] : null,
+    best && best.tier < 3 ? ['trinket', `Now wearing ${best.name}, ${TIERS[best.tier].name}`, TIERS[best.tier].color] : null,
+    s.oddJobs ? ['scroll', `Finished ${many(s.oddJobs, 'odd job')}`] : null,
+  ].filter(Boolean);
+  // Knockouts always have a line, and so does an order that has changed: the hero is not where they were left.
+  const news = [
+    s.confidence.length ? ['eye', `Beaten three times running in ${dungeons(s.confidence)}, and roaming to recover confidence`]
+      : s.order ? ['signpost', `Done delving, and back to ${BACK_TO[s.order]} as ordered`] : null,
+    s.knockouts ? ['skull', `Knocked out ${s.knockouts === 1 ? 'once' : s.knockouts === 2 ? 'twice' : `${num(s.knockouts)} times`}, by ${names(s.knockedOutBy.slice(-1))}${s.knockouts > 1 ? ' most recently' : ''}`] : null,
+  ].filter(Boolean);
+  const top = [...all.slice(0, MOST - news.length), ...news];
+  return top.length ? top : [['swords', 'A quiet stretch, with nothing to report but work']];
+}
+
+export function showAway(root, { seconds, summary: s, hero, open = () => {}, copyDue = false }) {
   root.querySelector('.overlay')?.remove();
   const SOURCES = { roam: 'the road', quest: 'a quest', delve: 'a dungeon', boss: 'a dungeon boss' };
   const names = (ids) => [...new Set(ids)].map((id) => foeName(id) ?? SOURCES[id] ?? id).join(', ');
   const places = (ids) => [...new Set(ids)].map((id) => REGION_BY_ID[id].name).join(', ');
-  const dungeons = (ids) => [...new Set(ids)].map((id) => DUNGEONS[id].name).join(', ');
+  const dungeons = (ids) => [...new Set(ids)].map((id) => DUNGEONS[id]?.name ?? SITE_BY_ID[id]?.name).filter(Boolean).join(', ');
   const item = (label, value) => el('li', {}, el('span', { textContent: label }), el('span', { textContent: value }));
   const waiting = pending(hero);
   // Loot: how much turned up, and the best of what went on (the rarest first, three at most).
@@ -42,11 +82,11 @@ export function showAway(root, { seconds, summary: s, hero }) {
     s.arrived.length ? item('Travelled to', places(s.arrived.slice(-1))) : null,
     item('Knockouts', s.knockouts ? `${s.knockouts} (${names(s.knockedOutBy)})` : 'None'),
     s.runsLost ? item('Dungeon runs lost', num(s.runsLost)) : null,
+    s.order ? item('Order carried out', `Done delving; back to ${BACK_TO[s.order]}`) : null,
     s.confidence.length ? item('Change of plan', `Roaming to rebuild confidence after ${dungeons(s.confidence)}`) : null,
     s.found ? item('Gear found', `${num(s.found)} piece${s.found === 1 ? '' : 's'}, ${worn.length} better than what was worn`) : item('Gear found', 'None'),
     worn.length ? item('Now wearing', best) : null,
     s.sealed ? item('Sealed finds', `${num(s.sealed)}${s.openedAlone ? `; ${num(s.openedAlone)} opened by ${hero.name} along the way` : ''}`) : null,
-    hero.parcels?.length ? item('Waiting to be opened', `${num(hero.parcels.length)}, on the Hero tab`) : null,
     s.found ? item('Sold', `${num(s.soldFor)} gp for the rest`) : null,
     s.potions ? item('Potions drunk', num(s.potions)) : null,
     s.newMonsters.length ? item('New in the Bestiary', names(s.newMonsters)) : null,
@@ -66,19 +106,34 @@ export function showAway(root, { seconds, summary: s, hero }) {
     s.moves ? item('Signature moves used', num(s.moves)) : null,
     s.choicesAlone ? item('Decided alone on the road', `${num(s.choicesAlone)} time${s.choicesAlone === 1 ? '' : 's'}`) : null,
     s.deeds.length ? item('Deeds done', s.deeds.map((id) => DEED_BY_ID[id]?.name).filter(Boolean).join(', ')) : null,
-    hero.choice ? item('On the road now', 'A choice is waiting for word, on the Hero tab') : null,
-    waiting.points ? item('Skill points to spend', num(waiting.points)) : null,
-    waiting.subclass ? item('Subclass', 'Ready to choose') : null,
-    waiting.abilities ? item('Ability points to place', num(waiting.abilities)) : null,
   ];
-  const close = el('button', { className: 'btn primary', type: 'button', textContent: 'Carry on' });
-  const overlay = el('div', { className: 'overlay', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'away-title' } },
-    el('div', { className: 'panel card' },
+  // What needs the player: a button each, that goes straight there.
+  const waits = [
+    hero.choice ? ['signpost', 'A choice on the road', 'hero'] : null,
+    hero.parcels?.length ? ['chest', many(hero.parcels.length, 'find') + ' to open', 'hero'] : null,
+    waiting.subclass ? ['crown', 'A subclass to choose', 'skills', 'subclass'] : null,
+    waiting.points ? ['book', many(waiting.points, 'skill point') + ' to spend', 'skills', 'tree'] : null,
+    waiting.abilities ? ['up', many(waiting.abilities, 'ability point') + ' to place', 'skills', 'abilities'] : null,
+    copyDue ? ['scroll', 'A copy of the save to make', 'tavern', 'settings'] : null,
+  ].filter(Boolean);
+  const card = el('div', { className: 'panel card away' });
+  const overlay = el('div', { className: 'overlay', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'away-title' } }, card);
+  const close = el('button', { className: 'btn primary', type: 'button', textContent: 'Carry on', onclick: () => overlay.remove() });
+  const tile = (value, label) => el('div', { className: 'away-tile' }, el('strong', { textContent: value }), el('span', { textContent: label }));
+  card.append(
+    el('div', {},
       el('h2', { id: 'away-title', textContent: 'While you were away' }),
-      el('p', { className: 'hint', textContent: `${hero.name} carried on without you for ${duration(seconds)}.` }),
-      el('ul', { className: 'stats' }, ...rows.filter(Boolean)),
-      close));
-  close.onclick = () => overlay.remove();
+      el('p', { className: 'hint', textContent: `${hero.name} carried on without you for ${duration(seconds)}.` })),
+    el('ul', { className: 'away-news' }, ...headlines(s, hero, { places, dungeons, names }).map(([glyph, words, color]) => {
+      const li = el('li', { className: glyph === 'skull' ? 'bad' : '' }, icon(glyph), el('span', { textContent: words }));
+      if (color) li.style.setProperty('--tier', color);
+      return li;
+    })),
+    el('div', { className: 'away-tiles' }, tile('+' + num(s.xp), 'XP'), tile((s.gold >= 0 ? '+' : '') + num(s.gold), 'gold'), tile(num(s.tasks), s.tasks === 1 ? 'task' : 'tasks')),
+    ...(waits.length ? [el('div', { className: 'away-waits' }, el('h3', { textContent: 'Waiting for you' }),
+      ...waits.map(([glyph, words, tab, section]) => el('button', { className: 'away-wait', type: 'button', onclick: () => { overlay.remove(); open(tab, section); } }, icon(glyph), el('span', { textContent: words }), el('i', { className: 'log-go', attrs: { 'aria-hidden': 'true' } }))))] : []),
+    el('details', { className: 'away-all' }, el('summary', { textContent: 'Everything that happened' }), el('ul', { className: 'stats' }, ...rows.filter(Boolean))),
+    close);
   root.append(overlay);
-  close.focus();
+  close.focus({ preventScroll: true }); // the card opens at its title, not at its button
 }
